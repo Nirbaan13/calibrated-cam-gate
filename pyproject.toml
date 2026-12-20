@@ -1,0 +1,23 @@
+[project]
+name = "calibrated-cam-gate"
+version = "0.1.0"
+description = "Calibrated Runtime Assurance for Learned Collision-Avoidance Maneuvers under Model Mismatch and Thruster Faults"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "numba>=0.60",
+    "pandas>=2.2",
+    "pyarrow>=18.0",
+    "matplotlib>=3.9",
+    "pyyaml>=6.0",
+    "sgp4>=2.23",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["t*.py", "test_*.py"]
+addopts = "-v"
