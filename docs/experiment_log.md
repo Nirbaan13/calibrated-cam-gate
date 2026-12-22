@@ -56,3 +56,20 @@
   - **H4 confirmed:** Removing `G1` (using P1's own predicted risk) yields `0.527` unsafe-acceptance rate vs `0.013` with independent `G1` + Cascade-CRC.
   - **Mathematical finding:** Missed-burn probability $p_{\text{miss}}$ sets an irreducible floor on single-burn risk $\alpha$, and LTT at $K=61, \delta=0.1, \alpha=0.01$ requires $\ge 639$ accepted calibration points (hence `lam=inf` at $n_{\text{cal}}=500$, motivating $n_{\text{cal}} \ge 2,000$ in Phase 6).
 - Next: Phase 6 (full `R0`–`R6` distribution shift + Mondrian/weighted CRC + out-of-envelope fault matrix) & Phase 7 (ARM64 latency benchmark).
+
+### 2026-12-22 — Phases 6, 7, 8 & 3D Monte Carlo Validation
+- **2D vs 3D Linear Monte Carlo Validation (`experiments/validate_3d_mc.py`, `n=30`, 300k draws each):** `29/30 (96.7%)` within $3\sigma$, median $|z| = 0.51$.
+- **Phase 6 Regime Shift Matrix (`R0`–`R6`, 7,000 scenarios, `alpha=0.01`, `n_test=500`):**
+  - **H2 confirmed:** Unadjusted `R0`-CRC degrades under perturbation shift (`R1: 0.018`, `R3: 0.026`, `R4: 0.042`, `R5: 0.028`). Mondrian CRC restores risk control (`R1: 0.006` @ `95.2%` accept, `R5: 0.006` @ `89.2%` accept). Held-out `R6` (diurnal-bulge atmosphere, never enters calibration) achieves `0.020` unadjusted / `0.014` weighted (reported strictly as empirical robustness).
+- **Phase 6 Fault Sweeps (26 stress points, `n_test=300`):**
+  - Asymmetric thrust-scale sensitivity (`14.3%` unsafe at `0.3x` out-of-envelope vs `0%` at `1.2x–1.5x`).
+  - Pointing error robust inside envelope (`<= 0.67%` up to `10 deg`).
+  - Covariance mis-scaling is the dominant risk driver (`0%` at `1x` -> `15.3%` at `3x` -> `22.0%` at `5x`).
+  - Missed-burn probability tracks the linear irreducible risk floor (`0%` -> `11.0%` at `p_miss=0.10`).
+- **Phase 7 End-to-End Runtime Latency (`x86_64`, `n=150`):**
+  - `P2_ppo`: **`6.28 ms` mean / `8.29 ms` p95 / `26.10 ms` p99** (`0.67%` misses at 50 ms; **9.2× faster** than cold-start `P3_poly`).
+  - `P3_poly`: `58.00 ms` mean / `97.93 ms` p99 (`66.7%` misses at 50 ms).
+  - `P4_analytic`: `40.22 ms` mean / `102.08 ms` p99 (`25.3%` misses at 50 ms).
+  - `P1_mlp`: `52.39 ms` mean / `86.85 ms` p99 (high Stage B fallback rate because P1 was trained on `-4.5` targets; retraining P1 on `-6.5` targets is a straightforward next improvement).
+- **Phase 8 Figures (`experiments/make_figures.py`):** Rendered `fig1`–`fig5` directly from cached Parquet/NPZ files into `results/figures/`.
+- **Next (Optional Cloud Scale-Up & Manuscript):** Scale `n_cal` to 2,000–5,000 and `n_test` to 20,000 on a GCP high-CPU VM, run Phase 7 on an ARM64 (`t2a` or Raspberry Pi) target, and draft the arXiv preprint.
