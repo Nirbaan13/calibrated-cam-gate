@@ -41,3 +41,18 @@
   - Upgraded to `j2_stm` (**2.45 ms** runtime vs **11.5 ms** reference): achieved **`safe_acc = 96.7%`** (no faults, $\hat{\lambda}=0.28$) and **`78.7%`** (with faults, $\hat{\lambda}=2.05$, vs naive risk `0.0833`), **PASSING Checkpoint 1**.
   - Under full combined shift `R5`, naive risk jumps to `0.113–0.130` and `p99` residual reaches `+20` decades, confirming the need for shift-aware calibration and multi-stage fallback.
 - Next: Phase 3 (ESA Kelvins statistics + scenario dataset Parquet pipeline), Phase 4 (P3 recursive polynomial/SQP refiner + P1 supervised MLP + P2 RL proposers — Checkpoint 2), and Phase 5 (full cascade calibration).
+
+### 2026-12-22 — Phases 3, 4 (Checkpoint 2), and 5 (Cascade Calibration)
+- **ESA Kelvins Dataset (`Zenodo 4463683`):** Downloaded and extracted empirical LEO quantiles across 162,634 CDMs / 13,154 events (12,991 LEO) into `experiments/configs/kelvins_stats.yaml`.
+- **Phase 3 Dataset (`results/dataset_R0.parquet`):** Generated 3,800 scenarios (`train=1200, val=300, cal_A=500, cal_B=500, cal_F=300, test=1000`) in 23.4s on 4 workers; P3 convergence `97.34%` (mean `2.09` iters); `T9` leakage test PASSED.
+- **Phase 4 / Checkpoint 2 (`val`, `n=200`, target `log10 Pc <= -4.5`):**
+  - `P1_mlp_warm`: `55.0%` direct accept, `0.91` mean refiner iters (**−56.1% vs P3**, clearing the 30% Checkpoint 2 bar), `100.0%` success, `0.0234 m/s` mean $\Delta v$.
+  - `P2_ppo_warm`: `95.5%` direct accept, `0.09` mean refiner iters (−95.7% vs P3), `4.59 ms` mean / `14.50 ms` p99 latency, `100.0%` success, `0.1429 m/s` mean $\Delta v$.
+  - `P3_cold_poly`: `2.08` mean iters, `9.16 ms` mean / `15.74 ms` p99, `98.0%` success, `0.0204 m/s` mean $\Delta v$.
+  - `P4_analytic`: `83.0%` success, `28.32 ms` mean, `0.0550 m/s` mean $\Delta v$.
+- **Phase 5 Cascade Calibration (`R0`, `n_test=1000`, `p_miss=0.001`):**
+  - **H1 confirmed:** Naive ($\lambda=0$) joint risk is `0.396` (P1), `0.016` (P2), `0.312` (P3), `0.078` (P4). Cascade-CRC ($\alpha_{\text{total}}=0.02$) controls joint risk to `0.013` (P1, `80.0%` delivered), `0.012` (P2, `99.9%` delivered), `0.006` (P3, `80.0%` delivered), and `0.011` (P4, `79.2%` delivered).
+  - **CRC vs Residual-Quantile & DRO-CVaR:** Heavy-tailed log-$P_c$ residuals push Residual-Quantile (`15–17` decades) and DRO-CVaR (`17–19` decades) to extreme conservatism, whereas CRC calibrates the bounded binary unsafe loss directly (`lam=0.61` for P2 with `97.0%` Stage A accept and `0.008` risk; `lam=2.39` for P4 with `73.7%` accept).
+  - **H4 confirmed:** Removing `G1` (using P1's own predicted risk) yields `0.527` unsafe-acceptance rate vs `0.013` with independent `G1` + Cascade-CRC.
+  - **Mathematical finding:** Missed-burn probability $p_{\text{miss}}$ sets an irreducible floor on single-burn risk $\alpha$, and LTT at $K=61, \delta=0.1, \alpha=0.01$ requires $\ge 639$ accepted calibration points (hence `lam=inf` at $n_{\text{cal}}=500$, motivating $n_{\text{cal}} \ge 2,000$ in Phase 6).
+- Next: Phase 6 (full `R0`–`R6` distribution shift + Mondrian/weighted CRC + out-of-envelope fault matrix) & Phase 7 (ARM64 latency benchmark).
