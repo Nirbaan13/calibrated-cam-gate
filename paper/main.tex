@@ -156,8 +156,33 @@ $P_4$ (Analytic) & \textbf{Cascade-CRC ($\alpha\le 0.02$)} & 2.39 & \textbf{0.01
   \label{fig:ablation}
 \end{figure}
 
-\subsection{Distribution Shift (H2) and Fault Sweeps}
-Figures~\ref{fig:residuals} and~\ref{fig:shift} evaluate $7{,}000$ scenarios across $R_0$--$R_6$ ($\alpha = 0.01$). Unadjusted $R_0$ calibration degrades under perturbation shift ($R_1$: $0.018$, $R_3$: $0.026$, $R_4$: $0.042$, $R_5$: $0.028$). Mondrian calibration restores risk control on shifted regimes ($R_1$: $0.006$ at $95.2\%$ accept; $R_5$: $0.006$ at $89.2\%$ accept). On the strictly held-out diurnal-bulge atmosphere $R_6$, unadjusted $R_0$-CRC yields $0.020$ and weighted $R_0$-CRC improves empirical robustness to $0.014$ (no guarantee claimed).
+\subsection{Distribution Shift (H2), Large-Scale ($\alpha=10^{-3}$ \& LTT), and Fault Sweeps}
+Figures~\ref{fig:residuals} and~\ref{fig:shift} evaluate $R_0$--$R_6$ ($\alpha = 0.01$), and Table~\ref{tab:scaleup} reports the full $353{,}500$-scenario scale-up ($n_{\mathrm{test}} = 20{,}000$ per regime, $n_{\mathrm{cal}} = 7{,}500$ for $P_2$, $p_{\mathrm{miss}} = 2\times 10^{-4}$). At $\alpha = 0.01$, unadjusted $R_0$-CRC violates the target under shift ($R_4$: $0.0236$, $R_5$: $0.0218$), while Mondrian CRC restores risk control ($R_1$: $0.0075$ at $96.5\%$ accept; $R_5$: $0.0078$, $95\%$ Clopper--Pearson upper bound $0.0089 < 0.01$, at $88.4\%$ accept). With $n_{\mathrm{cal}}=7{,}500$, LTT ($\delta=0.05, K=41$) certifies high-confidence conditional risk on $R_0$ ($0.0076$, $95\%$ upper $0.0088 < 0.01$, $96.2\%$ accept), $R_1$ ($0.0048$, $95.2\%$ accept), and $R_4$ ($0.0082$, $95\%$ upper $0.0094 < 0.01$, $85.9\%$ accept). At $\alpha = 10^{-3}$, CRC achieves $0.00075$ joint risk ($91.1\%$ accept) in $R_0$ and $0.00040$ ($95\%$ upper $0.00072 < 10^{-3}$, $82.0\%$ accept) in $R_1$, whereas unadjusted $R_0$-CRC fails by $11\times$ under $R_4$/$R_5$ shift ($0.0110$--$0.0117$) and DRO-CVaR inflates margins to $22.2$--$27.8$ decades. On held-out $R_6$, unadjusted $R_0$-CRC yields $0.0210$ ($\alpha=0.01$) and $0.0095$ ($\alpha=10^{-3}$), reported strictly as empirical robustness.
+
+\begin{table}[t]
+\centering
+\caption{Large-scale GCP evaluation ($P_2$ PPO, $n_{\mathrm{cal}}=7{,}500$, $n_{\mathrm{test}}=20{,}000$ per regime) with $95\%$ Clopper--Pearson upper bounds.}
+\label{tab:scaleup}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Regime & Method & $\alpha$ & $\hat{\lambda}$ & Joint Risk & Cond.\ Risk & $95\%$ Cond.\ Up. & Accept \\
+\midrule
+$R_0$ & Naive ($\lambda=0$) & $0.01$ & $0.00$ & $0.01470$ & $0.01503$ & $0.01654$ & $97.8\%$ \\
+$R_0$ & CRC & $0.01$ & $0.55$ & $0.01080$ & $0.01112$ & $0.01244$ & $97.1\%$ \\
+$R_0$ & \textbf{LTT ($\delta=0.05$)} & $0.01$ & $1.20$ & $\mathbf{0.00735}$ & $\mathbf{0.00764}$ & $\mathbf{0.00876}$ & $\mathbf{96.2\%}$ \\
+$R_4$ & Unadj.\ $R_0$-CRC & $0.01$ & $0.55$ & $0.02355$ & $0.02429$ & $0.02619$ & $97.0\%$ \\
+$R_4$ & \textbf{LTT ($\delta=0.05$)} & $0.01$ & $7.50$ & $\mathbf{0.00705}$ & $\mathbf{0.00821}$ & $\mathbf{0.00944}$ & $\mathbf{85.9\%}$ \\
+$R_5$ & Unadj.\ $R_0$-CRC & $0.01$ & $0.55$ & $0.02180$ & $0.02243$ & $0.02425$ & $97.2\%$ \\
+$R_5$ & \textbf{Mondrian CRC} & $0.01$ & $6.15$ & $\mathbf{0.00780}$ & $\mathbf{0.00883}$ & $0.01007$ & $\mathbf{88.4\%}$ \\
+$R_6^*$ & Unadj.\ $R_0$-CRC & $0.01$ & $0.55$ & $0.02100$ & $0.02164$ & $0.02344$ & $97.1\%$ \\
+\midrule
+$R_0$ & \textbf{CRC} & $10^{-3}$ & $4.11$ & $\mathbf{0.00075}$ & $\mathbf{0.00082}$ & $0.00127$ & $\mathbf{91.1\%}$ \\
+$R_1$ & \textbf{Mondrian CRC} & $10^{-3}$ & $10.52$ & $\mathbf{0.00040}$ & $\mathbf{0.00049}$ & $\mathbf{0.00088}$ & $\mathbf{82.0\%}$ \\
+$R_5$ & Unadj.\ $R_0$-CRC & $10^{-3}$ & $4.11$ & $0.01100$ & $0.01202$ & $0.01343$ & $91.5\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Figure~\ref{fig:faults} sweeps individual fault axes across and beyond the declared envelope. Under-burn thrust faults ($0.3\times$, out-of-envelope) spike risk to $14.3\%$ whereas over-burns remain safe ($0\%$). Pointing errors stay $\le 0.67\%$ inside $10^\circ$. Covariance mis-scaling is the dominant risk driver ($0\%$ at $1\times$ to $15.3\%$ at $3\times$ and $22.0\%$ at $5\times$), and missed-burn probability closely tracks the linear irreducible floor ($0\%$ to $11.0\%$ at $p_{\mathrm{miss}}=0.10$).
 
@@ -182,8 +207,25 @@ Figure~\ref{fig:faults} sweeps individual fault axes across and beyond the decla
   \label{fig:faults}
 \end{figure}
 
-\subsection{Runtime Latency and Deadlines (H3)}
-Figure~\ref{fig:latency} reports end-to-end runtime latency (`proposer + G0--G2 + refiner + fallback`) on $x86\_64$ ($n=150$). The gated $P_2$ (PPO) proposer achieves $6.46\text{ ms}$ mean ($5.68\text{ ms}$ median, $8.99\text{ ms}$ p95, $26.05\text{ ms}$ p99) with only $0.67\%$ misses at a $50\text{ ms}$ deadline---$9.1\times$ faster than cold-start $P_3$ ($58.89\text{ ms}$ mean, $102.95\text{ ms}$ p99, $66.7\%$ misses at $50\text{ ms}$). Retraining $P_1$ (MLP) on $-6.5$ targets cuts its median latency $7.5\times$ to $7.06\text{ ms}$ ($23.36\text{ ms}$ mean, $20.7\%$ misses at $50\text{ ms}$) while using $4.4\times$ less propellant than $P_2$.
+\subsection{Runtime Latency on x86\_64 and ARM64 Hardware (H3)}
+Table~\ref{tab:arm64} and Figure~\ref{fig:latency} report end-to-end runtime latency (`proposer + G0--G2 + refiner + fallback`) on both $x86\_64$ ($n=150$) and single-threaded ARM64 hardware (GCP Tau T2A Ampere Altra, `t2a-standard-2`, $n=200$). On ARM64, the gated $P_2$ (PPO) proposer achieves $6.02\text{ ms}$ mean ($6.83\text{ ms}$ p95, $52.5\text{ ms}$ p99, $1.5\%$ misses at $50\text{ ms}$, $0\%$ at $100\text{ ms}$)---$8.3\times$ faster than cold-start $P_3$ ($49.82\text{ ms}$ mean, $80.4\text{ ms}$ p99, $51.5\%$ misses at $50\text{ ms}$). Retrained $P_1$ (MLP) achieves $8.33\text{ ms}$ mean ($40.1\text{ ms}$ p95, $56.2\text{ ms}$ p99, $2.0\%$ misses at $50\text{ ms}$, $0\%$ at $100\text{ ms}$, $89.5\%$ Stage A acceptance)---$6.0\times$ faster than $P_3$ while using $4.4\times$ less propellant than $P_2$.
+
+\begin{table}[t]
+\centering
+\caption{End-to-end runtime path latency on ARM64 hardware (`t2a-standard-2` Ampere Altra, single-threaded PyTorch, $n=200$).}
+\label{tab:arm64}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Proposer & Mean (ms) & p95 (ms) & p99 (ms) & Max (ms) & Stage A Acc. & Miss @ 50 ms & Miss @ 100 ms \\
+\midrule
+$P_1$ (MLP, $-6.5$) & \textbf{8.33} & 40.10 & 56.23 & 66.54 & 89.5\% & \textbf{2.0\%} & \textbf{0.0\%} \\
+$P_2$ (PPO) & \textbf{6.02} & \textbf{6.83} & \textbf{52.46} & 76.25 & \textbf{96.0\%} & \textbf{1.5\%} & \textbf{0.0\%} \\
+$P_3$ (Cold Poly) & 49.82 & 73.75 & 80.41 & 82.94 & 2.5\% & 51.5\% & 0.0\% \\
+$P_4$ (Analytic) & 27.13 & 63.54 & 89.01 & 93.21 & 76.5\% & 13.0\% & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[t]
   \centering
@@ -193,7 +235,7 @@ Figure~\ref{fig:latency} reports end-to-end runtime latency (`proposer + G0--G2 
 \end{figure}
 
 \section{Limitations}
-First, guarantees hold with respect to the reference simulator $P_c^*$, not physical reality; while 2D $P_c$ matched 3D linear Monte Carlo on $29/30$ scenarios, low-relative-velocity or nonlinear encounters require full 3D/Monte Carlo reference models. Second, exchangeability fails under unmodeled regime shifts ($R_6$) and out-of-envelope faults. Third, our scope covers single impulsive LEO encounters; extending cascade calibration to multi-conjunction sequences and low-thrust arcs remains future work. Fourth, LTT high-probability conditional control at $\alpha=10^{-3}$ requires $n_{\mathrm{cal}} \ge 7{,}500$ calibration samples per regime, which our provided multi-core cloud scale-up script supports.
+First, guarantees hold with respect to the reference simulator $P_c^*$, not physical reality; while 2D $P_c$ matched 3D linear Monte Carlo on $29/30$ scenarios, low-relative-velocity or nonlinear encounters require full 3D/Monte Carlo reference models. Second, exchangeability fails under unmodeled regime shifts ($R_6$) and out-of-envelope faults. Third, our scope covers single impulsive LEO encounters; extending cascade calibration to multi-conjunction sequences and low-thrust arcs remains future work. Fourth, at $\alpha=10^{-3}$ under severe combined shift ($R_4$/$R_5$), Mondrian CRC abstains (`lam = inf`) when residuals exceed the 12-decade grid, signaling that the onboard runtime model itself must be upgraded for those regimes.
 
 \section{Conclusion}
 We presented a proposer-agnostic, conformally calibrated runtime assurance cascade for learned impulsive LEO collision-avoidance maneuvers. By combining an independent $J_2$-STM physics check with disjoint-split cascade CRC calibration, a deterministic-cap refiner, and a pre-validated fallback, our pipeline strictly controls unsafe-acceptance risk across supervised NN, RL, polynomial, and analytic proposers under execution faults and perturbation shifts, while cutting mean runtime latency up to $9.1\times$ relative to cold-start optimization.

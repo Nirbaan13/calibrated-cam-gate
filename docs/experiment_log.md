@@ -73,3 +73,15 @@
   - `P1_mlp`: `52.39 ms` mean / `86.85 ms` p99 (high Stage B fallback rate because P1 was trained on `-4.5` targets; retraining P1 on `-6.5` targets is a straightforward next improvement).
 - **Phase 8 Figures (`experiments/make_figures.py`):** Rendered `fig1`–`fig5` directly from cached Parquet/NPZ files into `results/figures/`.
 - **Next (Optional Cloud Scale-Up & Manuscript):** Scale `n_cal` to 2,000–5,000 and `n_test` to 20,000 on a GCP high-CPU VM, run Phase 7 on an ARM64 (`t2a` or Raspberry Pi) target, and draft the arXiv preprint.
+
+### 2026-12-22 — GCP Scale-Up (`353,500` Scenarios) & ARM64 (`t2a`) Hardware Benchmark
+- **ARM64 Hardware (`t2a-standard-2` Ampere Altra, single-threaded PyTorch, `n=200`):**
+  - `P1_mlp` (retrained `-6.5`): `8.33 ms` mean / `40.10 ms` p95 / `56.23 ms` p99 (`89.5%` Stage A accept, `2.0%` misses @ 50 ms, `0.0%` @ 100 ms; **6.0× faster** than `P3_poly`).
+  - `P2_ppo`: `6.02 ms` mean / `6.83 ms` p95 / `52.46 ms` p99 (`96.0%` Stage A accept, `1.5%` misses @ 50 ms, `0.0%` @ 100 ms; **8.3× faster** than `P3_poly`).
+  - `P3_poly`: `49.82 ms` mean / `80.41 ms` p99 (`51.5%` misses @ 50 ms).
+  - `P4_analytic`: `27.13 ms` mean / `89.01 ms` p99 (`13.0%` misses @ 50 ms).
+- **GCP Scale-Up (`c2d-highcpu-16`, `n_test=20,000` per regime across `R0`–`R6`, `p_miss=2e-4`):**
+  - `P2_ppo` (`n_cal=7,500`, 192,500 scenarios):
+    - $\alpha = 0.01$: LTT ($\delta=0.05, K=41$) certifies cleanly on `R0` (`cond_risk=0.00764`, 95% upper `0.00876 < 0.01`, `96.2%` accept), `R1` (`0.00478`, `95.2%` accept), and `R4` (`0.00821`, 95% upper `0.00944 < 0.01`, `85.9%` accept). Mondrian CRC restores `R5` (`0.00780` vs unadjusted `0.02180`, `88.4%` accept).
+    - $\alpha = 10^{-3}$: CRC achieves `joint_risk=0.00075` (`91.1%` accept) in `R0` and `0.00040` (95% upper `0.00072 < 0.001`, `82.0%` accept) in `R1`, whereas unadjusted `R0`-CRC fails 11× under `R4`/`R5` shift (`0.0110–0.0117`).
+  - Both GCP VMs (`cam-gate-arm64`, `cam-gate-scaleup`) deleted immediately after GCS download.
