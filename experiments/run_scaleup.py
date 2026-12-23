@@ -22,13 +22,13 @@ from experiments.run_phase6_shift_and_faults import _estimate_density_ratios
 from gate.calibrate_crc import crc_lambda, default_lambda_grid, evaluate_gate, weighted_crc_lambda
 from gate.calibrate_cvar import cvar_margin_lambda
 from gate.calibrate_ltt import ltt_binomial_lambda
-from gate.g0 import sanity_g0
-from gate.g1 import indep_g1
+from gate.cascade import check_stage
 from proposers.base import extract_scenario_features
 from proposers.nn import SupervisedMLPProposer
 from proposers.rl import PPOProposer
-from sim.faults import FaultEnvelope, sample_fault
+from sim.faults import FaultEnvelope, locked_fault_envelope, narrow_sensitivity_envelope, sample_fault
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
 
 _WORKER_MODEL = None
 _WORKER_PROPOSER_NAME = None
@@ -47,13 +47,12 @@ def _eval_worker(args):
         _WORKER_PROPOSER_NAME = proposer_name
 
     rng = np.random.default_rng(seed)
-    sc = generate_leo_conjunction(f"{regime_id}_{idx:07d}", rng=rng, regime_id=regime_id, split=split)
+    sc = generate_leo_conjunction(
+        f"{regime_id}_{idx:07d}", rng=rng, regime_id=regime_id, split=split, force_seed=seed
+    )
     feats = extract_scenario_features(sc)
     dv = _WORKER_MODEL.propose(sc, feats=feats)
-
-    g0 = sanity_g0(sc, dv)
-    g1 = indep_g1(sc, dv, mode="j2_stm") if g0 else None
-    phat = g1.runtime.log10_pc_hat if (g0 and g1 and g1.passed) else 0.0
+    _, phat = check_stage(sc, dv, mode="j2_stm")
 
     fault = sample_fault(envelope, np.random.default_rng(1_700_000 + seed))
     ref = evaluate_reference_pc(sc, dv, fault=fault)
@@ -149,28 +148,33 @@ def main() -> None:
     parser.add_argument("--n-test", type=int, default=20000)
     parser.add_argument("--shard-size", type=int, default=2000)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 4)
-    parser.add_argument("--missed-burn-prob", type=float, default=0.0002)
+    parser.add_argument(
+        "--envelope",
+        choices=["locked_spec", "narrow_sensitivity"],
+        default="locked_spec",
+        help="Fault envelope: locked_spec (default) or labelled narrow_sensitivity case.",
+    )
+    parser.add_argument(
+        "--missed-burn-prob",
+        type=float,
+        default=0.001,
+        help="Missed-burn probability (used only with --envelope narrow_sensitivity).",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("results/scaleup"))
     args = parser.parse_args()
 
     model_path = args.model_path or Path(
         "results/models/p1_mlp.pt" if args.proposer == "P1_mlp" else "results/models/p2_ppo.pt"
     )
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-
-    # For alpha = 1e-3, missed-burn probability must sit below alpha (declared 2e-4)
-    envelope = FaultEnvelope(
-        scale_min=0.85,
-        scale_max=1.15,
-        pointing_deg_min=0.5,
-        pointing_deg_max=5.0,
-        delay_s_min=0.0,
-        delay_s_max=60.0,
-        missed_burn_prob=args.missed_burn_prob,
-        cov_scale_min=0.7,
-        cov_scale_max=1.8,
+    envelope = (
+        locked_fault_envelope()
+        if args.envelope == "locked_spec"
+        else narrow_sensitivity_envelope(missed_burn_prob=args.missed_burn_prob)
     )
+    env_out_dir = args.out_dir / envelope.name
+    env_out_dir.mkdir(parents=True, exist_ok=True)
 
+    scaleup_seed_base = SEED_BLOCKS["scaleup"][0]
     data: dict[str, dict[str, np.ndarray]] = {}
     for r_idx, reg in enumerate(args.regimes):
         data[reg] = _run_regime_sharded(
@@ -182,8 +186,8 @@ def main() -> None:
             proposer_name=args.proposer,
             model_path=model_path,
             envelope=envelope,
-            out_dir=args.out_dir,
-            base_seed=10_000_000 + r_idx * 1_000_000,
+            out_dir=env_out_dir,
+            base_seed=scaleup_seed_base + r_idx * 1_000_000,
         )
 
     lams = default_lambda_grid(12.0, 1201)
@@ -235,6 +239,7 @@ def main() -> None:
                 n_te = int(m["n"])
                 m_acc = int(m["accepted"])
                 rows.append({
+                    "envelope": envelope.name,
                     "proposer": args.proposer,
                     "regime": reg,
                     "alpha": alpha,
@@ -251,11 +256,14 @@ def main() -> None:
                 })
 
     res_df = pd.DataFrame(rows)
-    out_pq = args.out_dir / f"scaleup_{args.proposer}_cal{n_cal}_test{args.n_test}.parquet"
+    out_pq = env_out_dir / f"scaleup_{args.proposer}_{envelope.name}_cal{n_cal}_test{args.n_test}.parquet"
     res_df.to_parquet(out_pq, index=False)
     print(f"\nSaved full scale-up summary -> {out_pq}", flush=True)
     for a in (0.01, 0.001):
-        print(f"\n=== Scale-Up Summary (alpha={a}, n_cal={n_cal}, n_test={args.n_test}) ===", flush=True)
+        print(
+            f"\n=== Scale-Up Summary (envelope={envelope.name}, alpha={a}, n_cal={n_cal}, n_test={args.n_test}) ===",
+            flush=True,
+        )
         print(res_df[res_df["alpha"] == a].to_string(index=False), flush=True)
 
 

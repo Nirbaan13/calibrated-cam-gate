@@ -16,31 +16,22 @@ from evaluators.reference_pc import evaluate_reference_pc
 from evaluators.runtime_pc import evaluate_runtime_pc
 from gate.calibrate_crc import crc_lambda, default_lambda_grid, evaluate_gate
 from proposers.analytic import propose_analytic_tangential
-from sim.faults import FaultEnvelope, FaultDraw, sample_fault
+from sim.faults import FaultEnvelope, FaultDraw, locked_fault_envelope, sample_fault
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
 
 
 def run_checkpoint1(
     n_cal: int = 300,
     n_test: int = 300,
     regime_id: str = "R0",
-    runtime_mode: str = "j2_cw",
+    runtime_mode: str = "j2_stm",
     with_faults: bool = True,
-    seed: int = 2026,
+    envelope: FaultEnvelope | None = None,
+    seed: int = SEED_BLOCKS["checkpoint1"][0],
 ) -> dict[str, float]:
     rng = np.random.default_rng(seed)
-    envelope = FaultEnvelope(
-        # Moderate realistic LEO thruster envelope for Checkpoint 1 check
-        scale_min=0.85,
-        scale_max=1.15,
-        pointing_deg_min=0.5,
-        pointing_deg_max=5.0,
-        delay_s_min=0.0,
-        delay_s_max=60.0,
-        missed_burn_prob=0.005,
-        cov_scale_min=0.7,
-        cov_scale_max=1.8,
-    )
+    env = envelope if envelope is not None else locked_fault_envelope()
 
     n_total = n_cal + n_test
     phats = np.empty(n_total, dtype=np.float64)
@@ -56,11 +47,12 @@ def run_checkpoint1(
             rng=rng,
             regime_id=regime_id,
             split="cal" if i < n_cal else "test",
+            force_seed=seed + i,
         )
         # Generate a realistic mix of candidate burns (slightly under- to over-sized)
         target = float(rng.uniform(-7.0, -3.5))
         dv = propose_analytic_tangential(sc, target_log10_pc=target, mode="j2_drag_cw")
-        fault = sample_fault(envelope, rng) if with_faults else FaultDraw.zero()
+        fault = sample_fault(env, rng) if with_faults else FaultDraw.zero()
 
         t0 = time.perf_counter()
         res_run = evaluate_runtime_pc(sc, dv, mode=runtime_mode)

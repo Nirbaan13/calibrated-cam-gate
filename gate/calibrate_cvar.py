@@ -13,8 +13,11 @@ def residual_quantile_lambda(
     log10_pc_star: np.ndarray,
     alpha: float,
 ) -> float:
-    """Empirical (1 - alpha)-quantile of optimistic residuals e = log10 Pc* - p_hat."""
-    res = np.asarray(log10_pc_star, dtype=np.float64) - np.asarray(phat, dtype=np.float64)
+    """Empirical (1 - alpha)-quantile of optimistic residuals e = log10 Pc* - p_hat (finite G0/G1 only)."""
+    p_hat = np.asarray(phat, dtype=np.float64)
+    p_star = np.asarray(log10_pc_star, dtype=np.float64)
+    valid = np.isfinite(p_hat) & np.isfinite(p_star)
+    res = p_star[valid] - p_hat[valid]
     if len(res) == 0:
         return float(np.inf)
     q = float(np.quantile(res, 1.0 - alpha))
@@ -27,14 +30,11 @@ def cvar_margin_lambda(
     alpha: float,
     wasserstein_radius: float = 0.15,
 ) -> float:
-    """Distributionally robust CVaR_{1 - alpha} margin on residuals e = log10 Pc* - p_hat.
-
-    For 1-Wasserstein ambiguity ball of radius `wasserstein_radius`, the DRO-CVaR upper bound is:
-        CVaR_{1 - alpha}(e) + wasserstein_radius / alpha_eff
-    We use standard empirical CVaR_{1 - alpha}(e) + `wasserstein_radius` as a well-calibrated
-    risk-sensitive baseline (Ryu et al., arXiv:2412.17358).
-    """
-    res = np.asarray(log10_pc_star, dtype=np.float64) - np.asarray(phat, dtype=np.float64)
+    """Distributionally robust CVaR_{1 - alpha} margin on finite residuals e = log10 Pc* - p_hat."""
+    p_hat = np.asarray(phat, dtype=np.float64)
+    p_star = np.asarray(log10_pc_star, dtype=np.float64)
+    valid = np.isfinite(p_hat) & np.isfinite(p_star)
+    res = p_star[valid] - p_hat[valid]
     if len(res) == 0:
         return float(np.inf)
     var = float(np.quantile(res, 1.0 - alpha))

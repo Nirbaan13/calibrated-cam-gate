@@ -11,13 +11,12 @@ import pandas as pd
 
 from proposers.nn import train_supervised_mlp
 from proposers.polynomial import solve_cam_recursive_poly
-from sim.propagators import regime_force_model
-from sim.scenarios import ConjunctionScenario
+from sim.scenarios import ConjunctionScenario, sample_regime_force_models
 
 
 def _label_worker(args):
     state_p, state_s, cov_p, cov_s, t_tca, hbr, dv_max, p_lim, sc_id, split, seed, Q0, target_lp = args
-    rng = np.random.default_rng(int(seed))
+    fm_p, fm_s = sample_regime_force_models("R0", int(seed))
     sc = ConjunctionScenario(
         scenario_id=str(sc_id),
         split=str(split),
@@ -30,8 +29,8 @@ def _label_worker(args):
         hbr=float(hbr),
         dv_max=float(dv_max),
         p_lim=float(p_lim),
-        force_model_p=regime_force_model("R0", rng=rng),
-        force_model_s=regime_force_model("R0", rng=rng),
+        force_model_p=fm_p,
+        force_model_s=fm_s,
     )
     opt = solve_cam_recursive_poly(sc, dv_init=None, target_log10_pc=target_lp, iter_cap=8)
     dv_rtn = Q0 @ opt.dv

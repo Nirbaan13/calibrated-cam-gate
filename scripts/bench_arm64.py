@@ -1,9 +1,7 @@
 """Standalone ARM64 (Raspberry Pi 4/5 or GCP Tau T2A) runtime latency & deadline benchmark.
 
-Benchmarks the complete onboard runtime path:
-    Proposer -> G0 -> G1 (independent j2_stm) -> G2 -> Refiner (iter_cap=6) -> Fallback
-Logs per-stage mean/p95/p99/max latency, deadline-miss rates at 15/25/50/100 ms, and
-hardware telemetry to Parquet + Markdown table.
+Loads calibrated (lam_A, lam_B, lam_F) strictly from a calibration JSON file (never hardcoded)
+and executes the unified `gate.cascade.decide()` path.
 """
 
 from __future__ import annotations
@@ -15,12 +13,17 @@ import platform
 import numpy as np
 import pandas as pd
 
-from gate.cascade import decide
+from gate.cascade import CascadeConfig, decide, default_fallback, default_refiner, load_calibrated_lambdas
 from proposers.analytic import propose_analytic_tangential
 from proposers.nn import SupervisedMLPProposer
-from proposers.polynomial import refine_candidate, solve_cam_recursive_poly
+from proposers.polynomial import solve_cam_recursive_poly
 from proposers.rl import PPOProposer
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
+
+
+def _lam_or_inf(val) -> float:
+    return float(np.inf) if val is None else float(val)
 
 
 def _cpu_model_string() -> str:
@@ -35,46 +38,59 @@ def _cpu_model_string() -> str:
 
 
 def run_benchmark(
+    lambdas_path: Path = Path("results/calibrated_lambdas_locked_spec.json"),
     n_scenarios: int = 200,
     deadlines_ms: tuple[float, ...] = (15.0, 25.0, 50.0, 100.0),
     model_dir: Path = Path("results/models"),
     out_dir: Path = Path("results"),
     tag: str | None = None,
 ) -> pd.DataFrame:
-    # Single-thread PyTorch to reflect deterministic embedded onboard execution
     import torch
     torch.set_num_threads(1)
+
+    lam_data = load_calibrated_lambdas(lambdas_path)
+    cfg_d = lam_data["config"]
+    cfg = CascadeConfig(
+        runtime_mode=cfg_d["runtime_mode"],
+        iter_cap=int(cfg_d["iter_cap"]),
+        refiner_target_log10_pc=float(cfg_d["refiner_target_log10_pc"]),
+        fallback_target_log10_pc=float(cfg_d["fallback_target_log10_pc"]),
+        fallback_search_mode=cfg_d["fallback_search_mode"],
+        deadline_s=max(deadlines_ms) / 1e3,
+    )
 
     p1 = SupervisedMLPProposer.load(model_dir / "p1_mlp.pt")
     p2 = PPOProposer.load(model_dir / "p2_ppo.pt")
 
-    rng = np.random.default_rng(202607)
+    seed_start = SEED_BLOCKS["bench_arm64"][0]
     scenarios = [
-        generate_leo_conjunction(f"arm_{i:04d}", rng=rng, regime_id="R0", split="test")
+        generate_leo_conjunction(
+            f"arm_{i:04d}", rng=np.random.default_rng(seed_start + i), regime_id="R0", split="test", force_seed=seed_start + i
+        )
         for i in range(n_scenarios)
     ]
 
-    refiner_fn = lambda s, c, cap: refine_candidate(s, c, iter_cap=cap, target_log10_pc=-6.5)
+    refiner_fn = lambda s, c, cap: default_refiner(s, c, cap, cfg)
+    fallback_fn = lambda s: default_fallback(s, cfg)
 
-    # Warm up Numba JIT + PyTorch
+    p1_lams = lam_data["proposers"]["P1_mlp"]
     _ = decide(
         scenarios[0],
         proposer=lambda s: p1.propose(s),
         refiner=refiner_fn,
-        lam_A=1.20,
-        lam_B=2.51,
-        lam_F=4.03,
-        iter_cap=6,
-        deadline_s=0.10,
-        runtime_mode="j2_stm",
+        fallback_fn=fallback_fn,
+        lam_A=_lam_or_inf(p1_lams["lam_A"]),
+        lam_B=_lam_or_inf(p1_lams["lam_B"]),
+        lam_F=_lam_or_inf(p1_lams["lam_F"]),
+        config=cfg,
     )
 
-    configs = [
-        ("P1_mlp", lambda s: p1.propose(s), 1.20, 2.51, 4.03),
-        ("P2_ppo", lambda s: p2.propose(s), 0.61, 2.51, 0.00),
-        ("P3_poly", lambda s: solve_cam_recursive_poly(s, dv_init=None, target_log10_pc=-5.5, iter_cap=6).dv, 1.53, 2.51, 4.03),
-        ("P4_analytic", lambda s: propose_analytic_tangential(s, target_log10_pc=-5.5, mode="j2_drag_cw"), 2.39, 2.51, 4.03),
-    ]
+    proposer_fns = {
+        "P1_mlp": lambda s: p1.propose(s),
+        "P2_ppo": lambda s: p2.propose(s),
+        "P3_poly": lambda s: solve_cam_recursive_poly(s, dv_init=None, target_log10_pc=-5.5, iter_cap=cfg.iter_cap).dv,
+        "P4_analytic": lambda s: propose_analytic_tangential(s, target_log10_pc=-5.5, mode="j2_drag_cw"),
+    }
 
     arch = platform.machine()
     cpu_model = _cpu_model_string()
@@ -83,7 +99,9 @@ def run_benchmark(
 
     rows = []
     sample_rows = []
-    for pname, prop_fn, lam_A, lam_B, lam_F in configs:
+    for pname, prop_fn in proposer_fns.items():
+        pl = lam_data["proposers"][pname]
+        lam_A, lam_B, lam_F = _lam_or_inf(pl["lam_A"]), _lam_or_inf(pl["lam_B"]), _lam_or_inf(pl["lam_F"])
         total_ms = []
         prop_ms = []
         gate_a_ms = []
@@ -94,12 +112,11 @@ def run_benchmark(
                 scenario=sc,
                 proposer=prop_fn,
                 refiner=refiner_fn,
+                fallback_fn=fallback_fn,
                 lam_A=lam_A,
                 lam_B=lam_B,
                 lam_F=lam_F,
-                iter_cap=6,
-                deadline_s=max(deadlines_ms) / 1e3,
-                runtime_mode="j2_stm",
+                config=cfg,
             )
             t_ms = dec.total_latency_s * 1e3
             total_ms.append(t_ms)
@@ -111,9 +128,11 @@ def run_benchmark(
         arr = np.array(total_ms)
         row = {
             "arch": arch,
+            "envelope": lam_data["envelope"],
             "cpu": cpu_model,
             "cores": cores,
             "proposer": pname,
+            "lam_A": lam_A,
             "mean_ms": float(np.mean(arr)),
             "p50_ms": float(np.percentile(arr, 50)),
             "p95_ms": float(np.percentile(arr, 95)),
@@ -135,8 +154,8 @@ def run_benchmark(
     sum_df.to_parquet(sum_path, index=False)
     det_df.to_parquet(det_path, index=False)
 
-    print(f"\n=== Hardware Runtime Benchmark: {arch} ({cpu_model}, {cores} cores, n={n_scenarios}) ===", flush=True)
-    cols = ["proposer", "mean_ms", "p95_ms", "p99_ms", "max_ms", "acc_A_rate"] + [f"miss_{int(d)}ms" for d in deadlines_ms]
+    print(f"\n=== Hardware Runtime Benchmark: {arch} ({cpu_model}, {cores} cores, {lam_data['envelope']}, n={n_scenarios}) ===", flush=True)
+    cols = ["proposer", "lam_A", "mean_ms", "p95_ms", "p99_ms", "max_ms", "acc_A_rate"] + [f"miss_{int(d)}ms" for d in deadlines_ms]
     print(sum_df[cols].to_string(index=False), flush=True)
     print(f"Saved -> {sum_path}", flush=True)
     return sum_df
@@ -144,7 +163,8 @@ def run_benchmark(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ARM64 / embedded runtime latency benchmark")
+    parser.add_argument("--lambdas", type=Path, default=Path("results/calibrated_lambdas_locked_spec.json"))
     parser.add_argument("--n-scenarios", type=int, default=200)
     parser.add_argument("--tag", type=str, default=None)
     args = parser.parse_args()
-    run_benchmark(n_scenarios=args.n_scenarios, tag=args.tag)
+    run_benchmark(lambdas_path=args.lambdas, n_scenarios=args.n_scenarios, tag=args.tag)

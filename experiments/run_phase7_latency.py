@@ -1,62 +1,83 @@
-"""Phase 7: End-to-end runtime path latency & deadline-miss benchmark (proposer + G0-G2 + refiner + fallback).
-
-Runs the full `gate.cascade.decide()` path across all 4 proposers (P1-P4) on held-out test scenarios,
-measuring mean, p95, p99, max latency, and deadline-miss rate under onboard compute budgets
-(e.g., 15 ms, 25 ms, 50 ms). Portable directly to ARM64 (Raspberry Pi / GCP Tau T2A).
-"""
+"""End-to-end runtime path latency & deadline-miss benchmark loading calibrated lambdas from file."""
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import platform
 import numpy as np
 import pandas as pd
 
-from gate.cascade import decide
+from gate.cascade import CascadeConfig, decide, default_fallback, default_refiner, load_calibrated_lambdas
 from proposers.analytic import propose_analytic_tangential
 from proposers.nn import SupervisedMLPProposer
-from proposers.polynomial import refine_candidate, solve_cam_recursive_poly
+from proposers.polynomial import solve_cam_recursive_poly
 from proposers.rl import PPOProposer
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
+
+
+def _lam_or_inf(val) -> float:
+    return float(np.inf) if val is None else float(val)
 
 
 def run_latency_benchmark(
+    lambdas_path: Path = Path("results/calibrated_lambdas_locked_spec.json"),
     n_scenarios: int = 150,
     deadlines_ms: tuple[float, ...] = (15.0, 25.0, 50.0),
     model_dir: Path = Path("results/models"),
 ) -> pd.DataFrame:
+    lam_data = load_calibrated_lambdas(lambdas_path)
+    cfg_d = lam_data["config"]
+    cfg = CascadeConfig(
+        runtime_mode=cfg_d["runtime_mode"],
+        iter_cap=int(cfg_d["iter_cap"]),
+        refiner_target_log10_pc=float(cfg_d["refiner_target_log10_pc"]),
+        fallback_target_log10_pc=float(cfg_d["fallback_target_log10_pc"]),
+        fallback_search_mode=cfg_d["fallback_search_mode"],
+        deadline_s=max(deadlines_ms) / 1e3,
+    )
+
     p1 = SupervisedMLPProposer.load(model_dir / "p1_mlp.pt")
     p2 = PPOProposer.load(model_dir / "p2_ppo.pt")
 
-    rng = np.random.default_rng(777)
-    scenarios = [generate_leo_conjunction(f"lat_{i:04d}", rng=rng, regime_id="R0", split="test") for i in range(n_scenarios)]
+    seed_start = SEED_BLOCKS["phase7_latency_x86"][0]
+    scenarios = [
+        generate_leo_conjunction(
+            f"lat_{i:04d}", rng=np.random.default_rng(seed_start + i), regime_id="R0", split="test", force_seed=seed_start + i
+        )
+        for i in range(n_scenarios)
+    ]
+
+    refiner_fn = lambda s, c, cap: default_refiner(s, c, cap, cfg)
+    fallback_fn = lambda s: default_fallback(s, cfg)
 
     # Warm up Numba JIT & PyTorch inference
+    p1_lams = lam_data["proposers"]["P1_mlp"]
     _ = decide(
         scenarios[0],
         proposer=lambda s: p1.propose(s),
-        refiner=lambda s, c, cap: refine_candidate(s, c, iter_cap=cap, target_log10_pc=-6.5),
-        lam_A=2.3,
-        lam_B=2.5,
-        lam_F=4.0,
-        iter_cap=6,
-        deadline_s=0.05,
-        runtime_mode="j2_stm",
+        refiner=refiner_fn,
+        fallback_fn=fallback_fn,
+        lam_A=_lam_or_inf(p1_lams["lam_A"]),
+        lam_B=_lam_or_inf(p1_lams["lam_B"]),
+        lam_F=_lam_or_inf(p1_lams["lam_F"]),
+        config=cfg,
     )
 
-    configs = [
-        ("P1_mlp", lambda s: p1.propose(s), 2.30, 2.51, 4.03),
-        ("P2_ppo", lambda s: p2.propose(s), 0.61, 2.51, 0.00),
-        ("P3_poly", lambda s: solve_cam_recursive_poly(s, dv_init=None, target_log10_pc=-5.5, iter_cap=6).dv, 1.53, 2.51, 4.03),
-        ("P4_analytic", lambda s: propose_analytic_tangential(s, target_log10_pc=-5.5, mode="j2_drag_cw"), 2.39, 2.51, 4.03),
-    ]
-
-    refiner_fn = lambda s, c, cap: refine_candidate(s, c, iter_cap=cap, target_log10_pc=-6.5)
+    proposer_fns = {
+        "P1_mlp": lambda s: p1.propose(s),
+        "P2_ppo": lambda s: p2.propose(s),
+        "P3_poly": lambda s: solve_cam_recursive_poly(s, dv_init=None, target_log10_pc=-5.5, iter_cap=cfg.iter_cap).dv,
+        "P4_analytic": lambda s: propose_analytic_tangential(s, target_log10_pc=-5.5, mode="j2_drag_cw"),
+    }
 
     rows = []
     detail_rows = []
     arch = f"{platform.machine()} / {platform.processor() or 'cpu'}"
-    for pname, prop_fn, lam_A, lam_B, lam_F in configs:
+    for pname, prop_fn in proposer_fns.items():
+        pl = lam_data["proposers"][pname]
+        lam_A, lam_B, lam_F = _lam_or_inf(pl["lam_A"]), _lam_or_inf(pl["lam_B"]), _lam_or_inf(pl["lam_F"])
         lats_ms = []
         branches = []
         for sc in scenarios:
@@ -64,12 +85,11 @@ def run_latency_benchmark(
                 scenario=sc,
                 proposer=prop_fn,
                 refiner=refiner_fn,
+                fallback_fn=fallback_fn,
                 lam_A=lam_A,
                 lam_B=lam_B,
                 lam_F=lam_F,
-                iter_cap=6,
-                deadline_s=0.050,
-                runtime_mode="j2_stm",
+                config=cfg,
             )
             ms = dec.total_latency_s * 1e3
             lats_ms.append(ms)
@@ -79,7 +99,9 @@ def run_latency_benchmark(
         arr = np.array(lats_ms)
         row = {
             "arch": arch,
+            "envelope": lam_data["envelope"],
             "proposer": pname,
+            "lam_A": lam_A,
             "mean_ms": float(np.mean(arr)),
             "p50_ms": float(np.percentile(arr, 50)),
             "p95_ms": float(np.percentile(arr, 95)),
@@ -93,12 +115,17 @@ def run_latency_benchmark(
 
     sum_df = pd.DataFrame(rows)
     det_df = pd.DataFrame(detail_rows)
-    sum_df.to_parquet(Path("results/phase7_latency_summary.parquet"), index=False)
-    det_df.to_parquet(Path("results/phase7_latency_samples.parquet"), index=False)
-    print(f"\n=== Phase 7 Runtime Path Latency ({arch}, n={n_scenarios}) ===", flush=True)
+    env_tag = lam_data["envelope"]
+    sum_df.to_parquet(Path(f"results/phase7_latency_summary_{env_tag}.parquet"), index=False)
+    det_df.to_parquet(Path(f"results/phase7_latency_samples_{env_tag}.parquet"), index=False)
+    print(f"\n=== Runtime Path Latency ({arch}, {env_tag}, n={n_scenarios}) ===", flush=True)
     print(sum_df.to_string(index=False), flush=True)
     return sum_df
 
 
 if __name__ == "__main__":
-    run_latency_benchmark()
+    parser = argparse.ArgumentParser(description="Latency benchmark using calibrated lambdas file")
+    parser.add_argument("--lambdas", type=Path, default=Path("results/calibrated_lambdas_locked_spec.json"))
+    parser.add_argument("--n-scenarios", type=int, default=150)
+    args = parser.parse_args()
+    run_latency_benchmark(lambdas_path=args.lambdas, n_scenarios=args.n_scenarios)

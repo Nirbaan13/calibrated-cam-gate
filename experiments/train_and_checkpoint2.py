@@ -21,12 +21,11 @@ from proposers.base import ScenarioFeatures
 from proposers.nn import train_supervised_mlp
 from proposers.polynomial import solve_cam_recursive_poly
 from proposers.rl import train_ppo_cmdp
-from sim.propagators import regime_force_model
-from sim.scenarios import ConjunctionScenario
+from sim.scenarios import ConjunctionScenario, sample_regime_force_models
 
 
 def _reconstruct_scenario(arr, df_row, idx: int) -> tuple[ConjunctionScenario, ScenarioFeatures]:
-    rng = np.random.default_rng(int(df_row["seed"]))
+    fm_p, fm_s = sample_regime_force_models(str(df_row["regime_id"]), int(df_row["seed"]))
     sc = ConjunctionScenario(
         scenario_id=str(df_row["scenario_id"]),
         split=str(df_row["split"]),
@@ -39,8 +38,8 @@ def _reconstruct_scenario(arr, df_row, idx: int) -> tuple[ConjunctionScenario, S
         hbr=float(df_row["hbr"]),
         dv_max=float(df_row["dv_max"]),
         p_lim=float(df_row["p_lim"]),
-        force_model_p=regime_force_model(str(df_row["regime_id"]), rng=rng),
-        force_model_s=regime_force_model(str(df_row["regime_id"]), rng=rng),
+        force_model_p=fm_p,
+        force_model_s=fm_s,
     )
     feats = ScenarioFeatures(
         x=arr["feat"][idx],

@@ -1,4 +1,9 @@
-"""Execution-fault model (omega) for impulsive collision-avoidance maneuvers (Section 3.10 & 6.1)."""
+"""Execution-fault model (omega) for impulsive collision-avoidance maneuvers.
+
+The default `locked_fault_envelope()` matches `docs/fault_and_regime_spec.md` verbatim.
+Any alternative envelope (such as `narrow_sensitivity_envelope()`) must be explicitly
+labelled as a sensitivity study and logged in `docs/experiment_log.md`.
+"""
 
 from __future__ import annotations
 
@@ -8,9 +13,9 @@ import numpy as np
 
 @dataclass(frozen=True)
 class FaultEnvelope:
-    """Declared in-envelope fault distribution parameters."""
+    """Declared in-envelope fault distribution parameters (defaults match locked spec)."""
 
-    name: str = "nominal_envelope"
+    name: str = "locked_spec"
     scale_min: float = 0.5
     scale_max: float = 1.2
     pointing_deg_min: float = 1.0
@@ -20,6 +25,38 @@ class FaultEnvelope:
     missed_burn_prob: float = 0.01
     cov_scale_min: float = 0.5
     cov_scale_max: float = 3.0
+
+
+def locked_fault_envelope() -> FaultEnvelope:
+    """Return the locked fault envelope from docs/fault_and_regime_spec.md."""
+    return FaultEnvelope(
+        name="locked_spec",
+        scale_min=0.5,
+        scale_max=1.2,
+        pointing_deg_min=1.0,
+        pointing_deg_max=10.0,
+        delay_s_min=0.0,
+        delay_s_max=180.0,
+        missed_burn_prob=0.01,
+        cov_scale_min=0.5,
+        cov_scale_max=3.0,
+    )
+
+
+def narrow_sensitivity_envelope(missed_burn_prob: float = 0.001) -> FaultEnvelope:
+    """Labelled narrow sensitivity envelope (NOT the primary locked spec)."""
+    return FaultEnvelope(
+        name=f"narrow_sensitivity_pmiss_{missed_burn_prob:g}",
+        scale_min=0.85,
+        scale_max=1.15,
+        pointing_deg_min=0.5,
+        pointing_deg_max=5.0,
+        delay_s_min=0.0,
+        delay_s_max=60.0,
+        missed_burn_prob=missed_burn_prob,
+        cov_scale_min=0.7,
+        cov_scale_max=1.8,
+    )
 
 
 @dataclass(frozen=True)
@@ -50,7 +87,6 @@ def sample_fault(envelope: FaultEnvelope, rng: np.random.Generator) -> FaultDraw
     missed = bool(rng.random() < envelope.missed_burn_prob)
     thrust_scale = float(rng.uniform(envelope.scale_min, envelope.scale_max))
     pointing_deg = float(rng.uniform(envelope.pointing_deg_min, envelope.pointing_deg_max))
-    # Random unit axis for pointing rotation
     axis = rng.standard_normal(3)
     norm = float(np.linalg.norm(axis))
     axis = axis / norm if norm > 1e-12 else np.array([0.0, 0.0, 1.0])

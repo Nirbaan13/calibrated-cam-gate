@@ -44,7 +44,7 @@ def _post_burn_perigee_alt(state: np.ndarray) -> float:
 def evaluate_runtime_pc(
     scenario: ConjunctionScenario,
     dv_cmd: np.ndarray,
-    mode: str = "j2_drag_cw",
+    mode: str = "j2_stm",
     rtol: float = 1e-7,
     atol: float = 1e-8,
 ) -> RuntimeResult:

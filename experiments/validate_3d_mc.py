@@ -9,13 +9,20 @@ import pandas as pd
 from evaluators.encounter_plane import b_plane_projection, pc_2d_fast, pc_3d_linear_montecarlo
 from sim.covariance import propagate_covariance_numeric
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
 
 
-def run_3d_mc_validation(n_scenarios: int = 30, n_mc: int = 300_000, seed: int = 101) -> pd.DataFrame:
+def run_3d_mc_validation(
+    n_scenarios: int = 30,
+    n_mc: int = 300_000,
+    seed: int = SEED_BLOCKS["validate_3d_mc"][0],
+) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     rows = []
     for i in range(n_scenarios):
-        sc = generate_leo_conjunction(f"mc3d_{i:03d}", rng=rng, regime_id="R0", split="val")
+        sc = generate_leo_conjunction(
+            f"mc3d_{i:03d}", rng=rng, regime_id="R0", split="val", force_seed=seed + i
+        )
         sp, cp, _ = propagate_covariance_numeric(sc.state_p_t0, sc.cov_p_t0, sc.t_tca_nom, sc.force_model_p)
         ss, cs, _ = propagate_covariance_numeric(sc.state_s_t0, sc.cov_s_t0, sc.t_tca_nom, sc.force_model_s)
 

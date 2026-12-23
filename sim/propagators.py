@@ -211,15 +211,16 @@ def _accel(
         az += c_j2 * z * f_z
 
     if use_higher_gravity:
-        # J3 zonal harmonic
+        # J3 zonal harmonic: U_J3 = -0.5 * J3 * mu * R_E^3 * (5 z^3 / r^7 - 3 z / r^5)
         z_r = z / r
         z2_r2 = z_r * z_r
         r5 = r3 * r2
+        r6 = r5 * r
         r7 = r5 * r2
-        c_j3 = -2.5 * J3 * MU_EARTH * (R_EARTH ** 3) / r7
+        c_j3 = -2.5 * J3 * MU_EARTH * (R_EARTH ** 3) / r6
         ax += c_j3 * x * (3.0 * z_r - 7.0 * z2_r2 * z_r)
         ay += c_j3 * y * (3.0 * z_r - 7.0 * z2_r2 * z_r)
-        az += 0.5 * J3 * MU_EARTH * (R_EARTH ** 3) / (r5 * r) * (3.0 - 30.0 * z2_r2 + 35.0 * z2_r2 * z2_r2)
+        az += 0.5 * J3 * MU_EARTH * (R_EARTH ** 3) / r5 * (3.0 - 30.0 * z2_r2 + 35.0 * z2_r2 * z2_r2)
 
         # J4 zonal harmonic
         c_j4 = (15.0 / 8.0) * J4 * MU_EARTH * (R_EARTH ** 4) / r7

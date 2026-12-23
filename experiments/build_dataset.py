@@ -17,6 +17,7 @@ import pandas as pd
 from proposers.base import extract_scenario_features
 from proposers.polynomial import solve_cam_recursive_poly
 from sim.scenarios import generate_leo_conjunction
+from sim.seeds import SEED_BLOCKS
 from tests.t09_split_leakage import check_no_split_leakage
 
 
@@ -24,7 +25,7 @@ def _generate_one(args: tuple[int, str, str, int, float]) -> dict:
     idx, split, regime_id, seed, target_margin = args
     rng = np.random.default_rng(seed)
     sc_id = f"{regime_id}_{idx:06d}"
-    sc = generate_leo_conjunction(sc_id, rng=rng, regime_id=regime_id, split=split)
+    sc = generate_leo_conjunction(sc_id, rng=rng, regime_id=regime_id, split=split, force_seed=seed)
     feats = extract_scenario_features(sc)
 
     target_lp = float(np.log10(sc.p_lim)) - target_margin
@@ -71,7 +72,7 @@ def build_dataset(
     n_cal_b: int = 500,
     n_cal_f: int = 300,
     n_test: int = 1000,
-    base_seed: int = 202600,
+    base_seed: int = SEED_BLOCKS["dataset_R0"][0],
     target_margin: float = 0.5,
     out_dir: Path = Path("results"),
 ) -> tuple[pd.DataFrame, Path]:
