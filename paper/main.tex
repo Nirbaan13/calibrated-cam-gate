@@ -106,6 +106,13 @@ Accordingly, we do not claim formal non-monotonic CRC bounds on $L_{\mathrm{tota
 
 \input{table_validation.tex}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig1_validation_orekit_mc.png}
+  \caption{(A) Position residuals of our Numba reference propagator against Orekit~13.1 across \OrekitOrbits{} LEO orbits (1--12\,h). (B) 2D encounter-plane $P_c$ vs.\ 3D rectilinear Monte Carlo (200{,}000 draws/case) across \MCTotalCases{} nominal Kelvins and low-relative-velocity encounters.}
+  \label{fig:validation}
+\end{figure}
+
 \textbf{Onboard-observable shift indicators.} To replace oracle regime labels ($R_0$--$R_6$), we introduce a 6D onboard-observable telemetry feature vector computed from the primary spacecraft's own 1-orbit (5{,}400\,s) propagation residual comparing the onboard nominal $J_2$ model against GNSS-observed orbital evolution (with 5\,m $1\sigma$ position noise and 0.01\,m/s velocity noise): log-magnitude RTN residuals, total 3D residual, signed log specific-energy drift $\Delta \varepsilon$, and primary altitude. A Mahalanobis shift detector is fit solely on nominal $R_0$ telemetry and used to trigger conservative abstention/escalation when a shift is detected, requiring zero oracle regime knowledge.
 
 \section{Results}
@@ -114,26 +121,47 @@ Table~\ref{tab:parta} compares deterministic fixed-target optimization ($P_3$ ta
 
 \input{table_parta.tex}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig2_matched_risk_dv.png}
+  \caption{Total executed risk (including escalations) vs.\ mean executed $\|\Delta v\|$ over \PThreeSeeds{} calibration seeds (mean and 90\% intervals) under (A) the locked fault envelope ($p_{\mathrm{miss}}=0.01$) and (B) the narrow sensitivity envelope ($p_{\mathrm{miss}}=0.001$).}
+  \label{fig:pareto}
+\end{figure}
+
 Three findings emerge clearly:
 \begin{enumerate}
   \item \textbf{Failure of uncalibrated and model-based baselines:} Under the locked fault envelope, fixed-target optimization fails across all targets (\LockFixFiveRisk{}\% unsafe at $10^{-5}$ down to \LockFixEightRisk{}\% at $10^{-8}$). Model-based chance-constrained CAM cuts unsafe risk roughly threefold but still suffers \LockRobOneRisk{}\% unsafe executions at $\alpha=0.01$ because analytical covariance/scale inflation does not capture 180\,s timing delays, nonlinear post-burn dynamics, and missed burns.
-  \item \textbf{Multi-stage cascade $\Delta v$ savings at matched risk:} Under the locked envelope at $\alpha=0.05$ (where $\alpha > p_{\mathrm{miss}} = 0.01$), three-stage Cascade-CRC achieves both \LockCascFiveRiskRedPct{}\% lower total executed risk (\LockCascFiveRisk{} vs.\ \LockSingFiveRisk{}) and \LockCascFiveDVSavingsPct{}\% lower mean executed $\Delta v$ (\LockCascFiveDV{} vs.\ \LockSingFiveDV{}\,m/s) than single-stage CRC. Under the narrower sensitivity envelope ($p_{\mathrm{miss}}=0.001$), Cascade-CRC achieves \NarrDVRatioOne{}$\times$ lower executed $\Delta v$ at $\alpha=0.01$ (\NarrCascOneDV{} vs.\ \NarrSingOneDV{}\,m/s, at lower total risk \NarrCascOneRisk{} vs.\ \NarrSingOneRisk{}) and \NarrDVRatioFive{}$\times$ lower $\Delta v$ at $\alpha=0.05$.
+  \item \textbf{Multi-stage cascade $\Delta v$ savings at matched risk:} Under the locked envelope at $\alpha=0.05$ (where $\alpha > p_{\mathrm{miss}} = 0.01$), three-stage Cascade-CRC achieves both \LockCascFiveRiskRedPct{}\% lower total executed risk (\LockCascFiveRisk{} vs.\ \LockSingFiveRisk{}) and \LockCascFiveDVSavingsPct{}\% lower mean executed $\Delta v$ (\LockCascFiveDV{} vs.\ \LockSingFiveDV{}\,m/s) than single-stage CRC. Under the narrower sensitivity envelope ($p_{\mathrm{miss}}=0.001$), Cascade-CRC achieves \NarrDVRatioOne{}$\times$ lower executed $\Delta v$ at $\alpha=0.01$ (\NarrCascOneDV{} vs.\ \NarrSingOneDV{}\,m/s, at lower total risk \NarrCascOneRisk{} vs.\ \NarrSingOneRisk{}) and \NarrDVRatioFive{}$\times$ lower $\Delta v$ at $\alpha=0.05$ (Figure~\ref{fig:pareto}).
   \item \textbf{Honest failure mode at $\alpha \approx p_{\mathrm{miss}}$ and small $n_{\mathrm{cal}}$:} Under the locked envelope at $\alpha=0.01$, $p_{\mathrm{miss}}=0.01$ sits at the target risk budget; Cascade-CRC holds gated risk to \LockCascOneGatedRisk{} and total executed risk to \LockCascOneTotalRisk{}, but must escalate \LockCascOneEscPct{}\% of encounters. Furthermore, in our pilot at $n_{\mathrm{cal}}=300$, naive union-bound splitting ($\alpha_F = 0.20\alpha = 0.002 < 1/(n_{\mathrm{cal}}+1)$) forced $\hat{\lambda}_F = \infty$ and caused higher escalation than single-stage CRC, confirming that multi-stage budget splitting requires $n_{\mathrm{cal}} \gg 1/\alpha_{\min}$.
 \end{enumerate}
 
 \subsection{Onboard-Observable Shift Mitigation Across $R_0$--$R_6$}
-Table~\ref{tab:partb} evaluates perturbation shift across $R_0$--$R_6$ ($\alpha=0.02$, \PThreeSeeds{} calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime) under the locked fault envelope.
+Table~\ref{tab:partb} and Figure~\ref{fig:shift} evaluate perturbation shift across $R_0$--$R_6$ ($\alpha=0.02$, \PThreeSeeds{} calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime) under the locked fault envelope.
 
 \input{table_partb.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig3_onboard_shift_mitigation.png}
+  \caption{(A) Onboard 1-orbit GNSS-vs-$J_2$ shift detector AUROC across $R_1$--$R_6$ with zero oracle regime labels. (B) Gated joint risk across 20 calibration seeds ($\alpha=0.02$, locked envelope), showing failure of unadjusted and CDM-only weighted CRC under storm shift and restoration by the Onboard Shift-Adaptive gate.}
+  \label{fig:shift}
+\end{figure}
 
 The 1-orbit GNSS-vs-$J_2$ shift detector separates severe drag and storm regimes from nominal $R_0$ with zero oracle labels: AUROC = \DetAurocRFour{} ($R_4$), \DetAurocRFive{} ($R_5$), and \DetAurocRSix{} (held-out diurnal-bulge $R_6$). On $R_5$ and $R_6$, unadjusted $R_0$-CRC degrades to \ShiftRFiveUnadjGated{} and \ShiftRSixUnadjGated{} gated risk; static CDM-only density-ratio weighting fails similarly (\ShiftRFiveCDMGated{} on $R_5$), confirming that static pre-burn CDM features cannot observe force-model shift. In contrast, the thresholded \textbf{Onboard Shift-Adaptive} gate matches oracle Mondrian acceptance on nominal $R_0$ (\ShiftRZeroAdaptAcc{}\% vs.\ \ShiftRZeroOracleAcc{}\%) while restoring gated risk below $\alpha=0.02$ on both $R_5$ (\ShiftRFiveAdaptGated{}) and held-out $R_6$ (\ShiftRSixAdaptGated{}).
 
 Two negative results are reported directly: (i) over a single 1-orbit arc with 5\,m GNSS noise, subtle non-storm perturbations ($R_1$: higher gravity, $R_2$: ballistic-coefficient spread, $R_3$: SRP) remain below the GNSS noise floor (AUROC \DetAurocROne{}, \DetAurocRTwo{}, \DetAurocRThree{}), so multi-orbit OD residuals are needed to detect them; and (ii) importance-weighted CRC using `[CDM + OD]` features (`Weighted CRC (CDM + OD)`) collapses to $0.0\%$ acceptance on $R_5$/$R_6$ because the shifted OD residual distributions have near-disjoint support from $R_0$, causing density-ratio weight degeneracy.
 
 \subsection{Unified-Cascade Proposer Comparison and Runtime Latency}
-Table~\ref{tab:phase57} reports the unified-cascade evaluation across all four proposers ($P_1$ MLP, $P_2$ PPO, $P_3$ recursive polynomial, $P_4$ analytic tangential) under the locked fault envelope, together with end-to-end $x86\_64$ wall-clock latency ($n=150$) loading calibrated thresholds directly from \texttt{calibrated\_lambdas\_locked\_spec.json}.
+Table~\ref{tab:phase57} and Figure~\ref{fig:latency} report the unified-cascade evaluation across all four proposers ($P_1$ MLP, $P_2$ PPO, $P_3$ recursive polynomial, $P_4$ analytic tangential) under the locked fault envelope, together with end-to-end $x86\_64$ wall-clock latency ($n=150$) loading calibrated thresholds directly from \texttt{calibrated\_lambdas\_locked\_spec.json}.
 
 \input{table_phase5_7.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.78\linewidth]{figures/fig4_unified_latency_cdf.png}
+  \caption{End-to-end unified-cascade runtime path latency CDF ($x86\_64$, $n=150$) using calibrated thresholds loaded from \texttt{calibrated\_lambdas\_locked\_spec.json}, with 15, 25, and 50\,ms deadline markers.}
+  \label{fig:latency}
+\end{figure}
 
 When thresholds are loaded honestly from the locked-envelope calibration rather than hardcoded from a narrower envelope, $P_1$ (MLP) achieves the lowest mean latency (\LatPOneMeanMs{}\,ms, p99 \LatPOnePnnMs{}\,ms, \LatPOneAccPct{}\% Stage A acceptance, \LatPOneMissFiftyPct{}\% misses at 50\,ms) compared to cold-start $P_3$ (\LatPThreeMeanMs{}\,ms mean, \LatPThreePnnMs{}\,ms p99, \LatPThreeMissFiftyPct{}\% misses) and $P_4$ (\LatPFourMeanMs{}\,ms mean, \LatPFourMissFiftyPct{}\% misses). Under the locked envelope's $p_{\mathrm{miss}}=0.01$ and $n_{\mathrm{cal},A}=500$, $P_2$ (PPO) and $P_4$ calibrate to $\hat{\lambda}_A = \infty$, routing all encounters to Stages F/E (\LatPTwoMeanMs{}\,ms and \LatPFourMeanMs{}\,ms mean).
 
