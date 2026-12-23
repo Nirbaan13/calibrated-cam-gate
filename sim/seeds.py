@@ -10,6 +10,7 @@ SEED_BLOCKS: dict[str, tuple[int, int]] = {
     "phase7_latency_x86": (850_000, 859_999),
     "bench_arm64": (860_000, 869_999),
     "validate_3d_mc": (870_000, 899_999),
+    "phase3_science": (900_000, 999_999),
     "scaleup": (10_000_000, 19_999_999),
 }
 

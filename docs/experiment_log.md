@@ -85,3 +85,32 @@
     - $\alpha = 0.01$: LTT ($\delta=0.05, K=41$) certifies cleanly on `R0` (`cond_risk=0.00764`, 95% upper `0.00876 < 0.01`, `96.2%` accept), `R1` (`0.00478`, `95.2%` accept), and `R4` (`0.00821`, 95% upper `0.00944 < 0.01`, `85.9%` accept). Mondrian CRC restores `R5` (`0.00780` vs unadjusted `0.02180`, `88.4%` accept).
     - $\alpha = 10^{-3}$: CRC achieves `joint_risk=0.00075` (`91.1%` accept) in `R0` and `0.00040` (95% upper `0.00072 < 0.001`, `82.0%` accept) in `R1`, whereas unadjusted `R0`-CRC fails 11× under `R4`/`R5` shift (`0.0110–0.0117`).
   - Both GCP VMs (`cam-gate-arm64`, `cam-gate-scaleup`) deleted immediately after GCS download.
+
+### 2026-12-23 — Phase 3: Stronger Science (Pilot, Validations & Theoretical Audit)
+- **Non-Monotonic Conformal Literature Audit (`arXiv:2604.01502v3`, `2602.20151v1`, `2603.02196v4`):**
+  - Total executed risk $L_{\text{total}}$ (including escalations `E`) is non-monotonic in $(\lambda_A, \lambda_B, \lambda_F)$ and has a non-zero endpoint $\mathbb{E}[u_E] \ge p_{\text{miss}} \approx 0.01$ under `locked_spec`.
+  - `2604.01502` (Aldirawi, Li, Guo, 2026): requires population-safe endpoint $R(\lambda_m) \le \alpha - D(m,n)$ with $D(m,n) = \mathcal{O}(\sqrt{\log m / n})$; violated for `locked_spec` at $\alpha \le 0.01$ and vacuous at $n_{\text{cal}} \le 3000$.
+  - `2602.20151` (Angelopoulos, 2026): Prop. 2 requires $\ell(\cdot;1)=0$ a.s. (violated by missed burns); Prop. 3 requires Lipschitz loss (violated by 0–1 threshold); Prop. 4–5 address 1D selective risk via bootstrap stability, not total cascade risk.
+  - `2603.02196` (Prinster et al., ICML 2026): requires known safe stochastic reference policy $\pi_0$ ($\mathbb{E}[\ell] \le \alpha$), closed-form policy likelihood ratios $\pi_t/\pi_0$, and stationary contexts — none hold for deterministic CAM proposers under `locked_spec` and force-model shift `R1`–`R6`.
+- **Orekit 13.1 Propagator Validation (`experiments/validate_propagator_orekit.py`, 50 LEO orbits, 1–12 h):**
+  - `two_body`: pos err med `0.0071 m`, p95 `0.0198 m`, max `0.0297 m`.
+  - `j2`: pos err med `0.0071 m`, p95 `0.0199 m`, max `0.0299 m`.
+  - `j2_j3_j4_c22` (rotating Earth frame): pos err med `0.0071 m`, p95 `0.0199 m`, max `0.0299 m`.
+  - `j2_drag_500km`: pos err med `0.0075 m`, p95 `0.6707 m`, max `3.1141 m`.
+- **2D vs 3D Linear Monte Carlo Validation (`experiments/validate_3d_mc.py`, 1,050 cases, 200k draws/case):**
+  - `nominal_kelvins` (`n=800`): `99.9%` consistent within $3\sigma$ of null binomial SE (`med |z|=0.42`, `p95 |z|=1.82`).
+  - `low_vrel (<1 km/s)` (`n=250`): `100.0%` consistent within $3\sigma$ (`med |z|=0.49`, `p95 |z|=1.95`); `low_vrel (<0.2 km/s)` (`n=121`): `100.0%` consistent (`med |z|=0.53`, `p95 |z|=2.06`).
+  - Scope boundary noted: rectilinear 3D MC validates velocity-uncertainty projection down to 50 m/s, not curved-trajectory long encounters ($v_{\text{rel}} \lesssim 10$ m/s).
+- **Phase 3 Pilot (`experiments/run_phase3_science.py`, `locked_spec`, 20 calibration seeds, 138.1 s on 4 vCPUs):**
+  - Part A (`n_base_pool=600`, 50/50 cal/test over 20 seeds):
+    - Fixed-target `P3_poly`: `1e-5` -> `0.4330` risk (`0.0220 m/s`), `1e-6` -> `0.3642` (`0.0294 m/s`), `1e-7` -> `0.3185` (`0.0360 m/s`), `1e-8` -> `0.2570` (`0.0420 m/s`).
+    - Chance-constrained `RobustCAM`: `alpha=0.01` -> `0.1122` risk (`0.0523 m/s`), `alpha=0.05` -> `0.1290` (`0.0488 m/s`).
+    - `SingleStage_CRC (alpha=0.01)`: gated `0.0088`, total `0.0132`, esc `78.2%`, dv `0.7866 m/s`.
+    - `Cascade3_CRC (alpha=0.01)`: gated `0.0022`, total `0.0065`, esc `93.5%`, dv `0.9363 m/s`.
+    - `Cascade3_CRC (alpha=0.02)`: gated `0.0070`, total `0.0113`, esc `78.8%`, dv `0.7920 m/s` (matches `SingleStage_CRC (alpha=0.01)` at ~0.012 total risk & ~0.79 m/s dv).
+    - **Reported failure / diagnosis:** Under `locked_spec` with `n_cal=300`, naive 3-stage budget splitting (`0.45/0.35/0.20`) yields $\alpha_F = 0.002 < 1/(n_{\text{cal}}+1)$, forcing $\lambda_F = +\infty$ and higher escalation than single-stage CRC.
+  - Part B (`n_shift=250/regime`, `R0`–`R6`, 20 seeds):
+    - Onboard 1-orbit J2-vs-GNSS OD residual detector (5 m GNSS noise, zero oracle regime label): `AUROC=0.988–0.989` on severe drag/storm shifts `R4`/`R5`/`R6` (`flag@95% = 95.2–97.6%`), vs `0.49–0.55` on subtle `R1`/`R2`/`R3` (below 5 m GNSS noise over 1 orbit — reported honestly).
+    - `Onboard_Shift_Adaptive` cuts `R5` gated risk `0.0092 -> 0.0008` and `R6` gated risk `0.0156 -> 0.0024` (total `0.0288 -> 0.0156`) while preserving `R0` acceptance (`23.0%` vs `23.5%` oracle).
+    - `Weighted_CDM_Only` and `Weighted_Onboard_OD` suffer high density-ratio variance at `n_cal=125`, collapsing acceptance to `0–1.9%` (reported honestly).
+
