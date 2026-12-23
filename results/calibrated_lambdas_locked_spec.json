@@ -1,0 +1,38 @@
+{
+  "alpha_cascade": 0.02,
+  "alpha_single": 0.01,
+  "config": {
+    "fallback_search_mode": "j2_drag_cw",
+    "fallback_target_log10_pc": -7.0,
+    "iter_cap": 6,
+    "refiner_target_log10_pc": -6.5,
+    "runtime_mode": "j2_stm"
+  },
+  "envelope": "locked_spec",
+  "proposers": {
+    "P1_mlp": {
+      "lam_A": 5.15,
+      "lam_B": 4.8500000000000005,
+      "lam_F": 8.8,
+      "lam_single_crc": 5.15
+    },
+    "P2_ppo": {
+      "lam_A": null,
+      "lam_B": null,
+      "lam_F": 10.59,
+      "lam_single_crc": null
+    },
+    "P3_poly": {
+      "lam_A": 2.93,
+      "lam_B": 2.57,
+      "lam_F": 10.59,
+      "lam_single_crc": 2.93
+    },
+    "P4_analytic": {
+      "lam_A": null,
+      "lam_B": null,
+      "lam_F": 10.59,
+      "lam_single_crc": null
+    }
+  }
+}

@@ -113,4 +113,22 @@
     - Onboard 1-orbit J2-vs-GNSS OD residual detector (5 m GNSS noise, zero oracle regime label): `AUROC=0.988–0.989` on severe drag/storm shifts `R4`/`R5`/`R6` (`flag@95% = 95.2–97.6%`), vs `0.49–0.55` on subtle `R1`/`R2`/`R3` (below 5 m GNSS noise over 1 orbit — reported honestly).
     - `Onboard_Shift_Adaptive` cuts `R5` gated risk `0.0092 -> 0.0008` and `R6` gated risk `0.0156 -> 0.0024` (total `0.0288 -> 0.0156`) while preserving `R0` acceptance (`23.0%` vs `23.5%` oracle).
     - `Weighted_CDM_Only` and `Weighted_Onboard_OD` suffer high density-ratio variance at `n_cal=125`, collapsing acceptance to `0–1.9%` (reported honestly).
+- **Phase 3 Full-Scale GCP Run (`c2d-highcpu-16`, `us-central1-a`, 68,000 scenarios, 8.2 min total, ~\$0.08 compute cost, VM deleted immediately):**
+  - Saved to `results/phase3_full/phase3_summary_{locked_spec,narrow_sensitivity_pmiss_0.001}.json` & `.parquet` (`n_base_pool=6,000` -> `n_cal=3,000/n_test=3,000`; `n_shift=4,000/regime` -> `n_cal=2,000/n_test=2,000`; 20 calibration seeds each).
+  - **`locked_spec` Part A (20 seeds, 90% `[p05, p95]`):**
+    - `FixedTarget_1e-5..1e-8`: total risk `0.4063 -> 0.2425` (`dv = 0.0207 -> 0.0387 m/s`).
+    - `RobustCAM (alpha=0.01)`: total risk `0.1063 [0.1018, 0.1117]` (`dv = 0.0503 m/s`).
+    - `SingleStage_CRC (alpha=0.01/0.02/0.05)`: total risk `0.0155 / 0.0251 / 0.0550`, `dv = 0.7609 / 0.7166 / 0.6172 m/s`.
+    - `Cascade3_CRC (alpha=0.01/0.02/0.05)`: total risk `0.0107 / 0.0170 / 0.0349`, `esc = 79.1% / 75.6% / 21.9%`, `dv = 0.7956 / 0.7612 / 0.3612 m/s`. At $\alpha = 0.05$, 3-stage cascade achieves both 36% lower total risk (`0.0349` vs `0.0550`) and 41% lower $\Delta v$ (`0.3612` vs `0.6172 m/s`) than single-stage CRC.
+  - **`narrow_sensitivity_pmiss_0.001` Part A (labelled sensitivity case, 20 seeds):**
+    - `FixedTarget_1e-5..1e-8`: total risk `0.2801 -> 0.0885`; `RobustCAM (alpha=0.01)`: `0.1645`.
+    - `SingleStage_CRC (alpha=0.01/0.05)`: total risk `0.0104 / 0.0502`, `dv = 0.6628 / 0.3959 m/s`.
+    - `Cascade3_CRC (alpha=0.01/0.05)`: total risk `0.0080 / 0.0356`, `esc = 11.8% / 1.1%`, `dv = 0.2780 / 0.1591 m/s` (**2.38×–2.49× lower $\Delta v$ at lower total risk** than single-stage CRC).
+  - **Part B Onboard Shift Indicators (`n_cal=2,000, n_test=2,000/regime`, 20 seeds, $\alpha=0.02$):**
+    - Detector AUROC (zero oracle regime label): `R4=0.979`, `R5=0.978`, `R6=0.977` (`flag@95% = 94.0–94.8%`), vs `R1–R3 = 0.509–0.527` (below 5 m GNSS noise over 1 orbit).
+    - `locked_spec`: `Onboard_Shift_Adaptive` matches `Oracle_Mondrian_CRC` on `R0` (`0.0194` vs `0.0195`, `acc=29.7%`), and on `R5`/`R6` cuts gated risk from `0.0287 -> 0.0175` and `0.0267 -> 0.0144` where `Weighted_CDM_Only` fails (`0.0281`, `0.0263`). `Weighted_Onboard_OD` collapses to `0.0%` accept on `R5`/`R6` due to support mismatch (reported honestly).
+- **Unified-Cascade Phase 5 & Phase 7 Re-run (`locked_spec`, loaded lambdas from `results/calibrated_lambdas_locked_spec.json`):**
+  - Phase 5 (`R0`, `n_test=1000`): `P1_mlp` `total_exec_risk=0.0320` (`mean_dv=0.4482`), `P2_ppo` `0.0160` (`0.4940`), `P3_poly` `0.0240` (`0.4692`), `P4_analytic` `0.0160` (`0.4940`).
+  - Phase 7 (`x86_64`, `n=150`, loaded `locked_spec` lambdas): `P1_mlp` (`lam_A=5.15`) `mean=32.30 ms, p95=61.26 ms, p99=66.88 ms, acc_A=35.3%, miss@50ms=24.7%`; `P2_ppo` (`lam_A=inf`) `mean=40.54 ms, p99=60.40 ms`; `P3_poly` (`lam_A=2.93`) `mean=38.22 ms, p99=82.52 ms, miss@50ms=46.0%`; `P4_analytic` (`lam_A=inf`) `mean=60.22 ms, p99=89.75 ms, miss@50ms=78.0%`.
+
 
