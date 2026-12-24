@@ -145,3 +145,13 @@
   - Converted `paper/main.tex` to `\documentclass[preprint,12pt]{elsarticle}`, `\journal{Acta Astronautica}`, `\bibliographystyle{elsarticle-num}`.
   - Updated `paper/generate_paper_macros.py` to emit 71 macros (including ARM64) and `\resizebox{\textwidth}{!}{...}`-wrapped tables (zero table overflow).
   - Compiled `paper/main.pdf` (17 pages, zero LaTeX/BibTeX errors, zero undefined citations/references).
+
+## 2026-12-24 — Post-Audit Engineering Fixes (Pre-Run Log)
+
+Following an independent 6-point technical audit, we identified four genuine defects in our previous runs (old results preserved in `results/phase3_full/` and `docs/experiment_log.md` above):
+1. **Causal leak in `gate/shift_monitor.py`:** `extract_onboard_shift_features()` propagated forward `+5400 s` from burn epoch `t0` instead of back-propagating `-5400 s` to observe the preceding orbit `[t0 - 5400s, t0]`. **Fix:** Strictly back-propagate `-obs_horizon_s` under `scenario.force_model_p`, then propagate forward `+obs_horizon_s` under onboard nominal `J2` and compare to GNSS-noisy `scenario.state_p_t0`. Add unit test `T17` verifying causality.
+2. **Naive nominal-only sizing and blunt `1.0 m/s` escalation:** Because Stages A/B/F targeted nominal `-6.5/-7.0` with `cov_scale=1.0` and Stage E blindly fired `dv_max = 1.0 m/s`, the cascade escalated 22%–79% of cases and lost to a blind fixed `+T` burn (`0.36 m/s` achieved `1.23%` risk vs. Cascade-CRC `3.49%` at `0.361 m/s`). **Fix (without changing the locked fault envelope, regimes, $\alpha$, or splits):**
+   - Use declared-envelope onboard covariance inflation (`cov_scale = 1.5`, `dv_shrink = 0.85`) inside `G1`, Stage B refiner (`target=-18.0`), Stage F tangential fallback (`target=-22.0`), and Stage E safe escalation (`target=-28.0`, capped at `dv_max=1.0`).
+   - Retrain `P1_mlp` on fault-aware 3D minimum-norm targets (`R15` under `cov_scale=1.5`, `dv_shrink=0.85`) using only `SEED_BLOCKS["train"]`.
+3. **Table 2 & baseline fairness:** Add Fixed `+T` burns (`0.10, 0.20, 0.36, 0.60, 1.00 m/s`) as mandatory baselines in `run_phase3_science.py` and report ALL three $\alpha \in \{0.01, 0.02, 0.05\}$ in Table 2 and Figure 2.
+4. **Table 4 distribution alignment & branch transparency:** Run Phase 5 (`run_phase5_cascade.py`) and Phase 7 (`run_phase7_latency.py`) on the exact same Kelvins scenario generator (not legacy `data/dataset_R0.parquet`) and report exact Stage A acceptance rates alongside risk and latency.

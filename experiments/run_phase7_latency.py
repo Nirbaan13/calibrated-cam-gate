@@ -32,8 +32,11 @@ def run_latency_benchmark(
     cfg = CascadeConfig(
         runtime_mode=cfg_d["runtime_mode"],
         iter_cap=int(cfg_d["iter_cap"]),
+        cov_inflate=float(cfg_d.get("cov_inflate", 1.5)),
+        dv_shrink=float(cfg_d.get("dv_shrink", 0.85)),
         refiner_target_log10_pc=float(cfg_d["refiner_target_log10_pc"]),
         fallback_target_log10_pc=float(cfg_d["fallback_target_log10_pc"]),
+        escalate_target_log10_pc=float(cfg_d.get("escalate_target_log10_pc", -28.0)),
         fallback_search_mode=cfg_d["fallback_search_mode"],
         deadline_s=max(deadlines_ms) / 1e3,
     )
@@ -65,11 +68,25 @@ def run_latency_benchmark(
         config=cfg,
     )
 
+    from dataclasses import replace as _dc_replace
+
+    def _p3_fn(s):
+        sc_inf = _dc_replace(s, cov_p_t0=s.cov_p_t0 * cfg.cov_inflate, cov_s_t0=s.cov_s_t0 * cfg.cov_inflate)
+        dv = solve_cam_recursive_poly(sc_inf, dv_init=None, target_log10_pc=-16.0, iter_cap=cfg.iter_cap).dv / max(cfg.dv_shrink, 1e-6)
+        n = float(np.linalg.norm(dv))
+        return dv * (s.dv_max / n) if n > s.dv_max else dv
+
+    def _p4_fn(s):
+        sc_inf = _dc_replace(s, cov_p_t0=s.cov_p_t0 * cfg.cov_inflate, cov_s_t0=s.cov_s_t0 * cfg.cov_inflate)
+        dv = propose_analytic_tangential(sc_inf, target_log10_pc=-16.0, mode=cfg.fallback_search_mode) / max(cfg.dv_shrink, 1e-6)
+        n = float(np.linalg.norm(dv))
+        return dv * (s.dv_max / n) if n > s.dv_max else dv
+
     proposer_fns = {
         "P1_mlp": lambda s: p1.propose(s),
         "P2_ppo": lambda s: p2.propose(s),
-        "P3_poly": lambda s: solve_cam_recursive_poly(s, dv_init=None, target_log10_pc=-5.5, iter_cap=cfg.iter_cap).dv,
-        "P4_analytic": lambda s: propose_analytic_tangential(s, target_log10_pc=-5.5, mode="j2_drag_cw"),
+        "P3_poly": _p3_fn,
+        "P4_analytic": _p4_fn,
     }
 
     rows = []

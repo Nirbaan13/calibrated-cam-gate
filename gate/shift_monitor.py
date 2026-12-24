@@ -37,25 +37,27 @@ def extract_onboard_shift_features(
       [4] sign(dE) * log10(|dE| + 1e-6) : signed specific energy drift (J/kg) — drag < 0
       [5] alt_km / 1000.0        : primary altitude (km / 1000)
     """
-    # Back-propagate nominally 1 orbit to establish observation start epoch, then compare
-    # true environment vs onboard J2 forward over obs_horizon_s.
+    # Strictly causal 1-orbit lookback [t0 - obs_horizon_s, t0]:
+    # Reconstruct the true state 1 orbit prior to burn decision epoch t0, propagate it
+    # forward to t0 under the onboard nominal J2 model, and compare against the noisy
+    # GNSS-observed state at t0 (zero future information beyond t0).
     fm_nom = ForceModel(use_j2=True, use_higher_gravity=False, use_drag=False, use_srp=False)
-    x_nom_fwd = propagate(scenario.state_p_t0, obs_horizon_s, fm_nom)
-    x_true_fwd = propagate(scenario.state_p_t0, obs_horizon_s, scenario.force_model_p)
+    x_true_past = propagate(scenario.state_p_t0, -obs_horizon_s, scenario.force_model_p)
+    x_nom_at_t0 = propagate(x_true_past, obs_horizon_s, fm_nom)
 
-    # Add realistic onboard GNSS measurement noise (5 m 1-sigma pos, 0.01 m/s vel)
+    # Add realistic onboard GNSS measurement noise (5 m 1-sigma pos, 0.01 m/s vel) at t0
     rng = np.random.default_rng(seed)
     gnss_noise_r = rng.normal(0.0, gnss_sigma_m, size=3)
     gnss_noise_v = rng.normal(0.0, 0.01, size=3)
-    x_obs = x_true_fwd.copy()
+    x_obs = scenario.state_p_t0.copy()
     x_obs[:3] += gnss_noise_r
     x_obs[3:] += gnss_noise_v
 
-    Q = rtn_matrix(x_nom_fwd)
-    dr_rtn = Q @ (x_obs[:3] - x_nom_fwd[:3])
+    Q = rtn_matrix(x_nom_at_t0)
+    dr_rtn = Q @ (x_obs[:3] - x_nom_at_t0[:3])
     dr_norm = float(np.linalg.norm(dr_rtn))
 
-    e_nom = specific_energy(x_nom_fwd)
+    e_nom = specific_energy(x_nom_at_t0)
     e_obs = specific_energy(x_obs)
     dE = float(e_obs - e_nom)
     signed_log_dE = float(np.sign(dE) * np.log10(abs(dE) + 1e-6))

@@ -254,3 +254,26 @@ def test_t16_seed_disjointness_force_model_and_lambda_json(tmp_path: Path):
     assert loaded["lam_B"] == pytest.approx(1.50)
     assert loaded["lam_F"] == pytest.approx(0.75)
     assert loaded["metadata"]["envelope"] == "locked_spec"
+
+
+def test_t17_shift_monitor_strict_causality(monkeypatch):
+    """T17: Onboard shift monitor must back-propagate (-obs_horizon_s) under true force model, never forward."""
+    import gate.shift_monitor as sm
+
+    calls = []
+    orig_prop = sm.propagate
+
+    def _spy_propagate(state, dt, model, *args, **kwargs):
+        calls.append((float(dt), bool(model.use_drag)))
+        return orig_prop(state, dt, model, *args, **kwargs)
+
+    monkeypatch.setattr(sm, "propagate", _spy_propagate)
+    rng = np.random.default_rng(1717)
+    sc = generate_leo_conjunction("t17_r5", rng=rng, regime_id="R5", split="test", force_seed=1717)
+    z = sm.extract_onboard_shift_features(sc, obs_horizon_s=5400.0, gnss_sigma_m=5.0, seed=42)
+    assert z.shape == (6,) and np.all(np.isfinite(z))
+    # First call must be negative dt (back-propagation under true force model with drag)
+    # Second call must be positive dt under nominal J2 (use_drag=False) returning to t0
+    assert len(calls) == 2
+    assert calls[0][0] == pytest.approx(-5400.0) and calls[0][1] is True
+    assert calls[1][0] == pytest.approx(5400.0) and calls[1][1] is False

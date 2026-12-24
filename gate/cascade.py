@@ -13,7 +13,7 @@ phat = +inf (never 0.0). Total executed risk counts EVERY executed burn includin
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import time
@@ -34,10 +34,32 @@ class CascadeConfig:
 
     runtime_mode: str = "j2_stm"
     iter_cap: int = 6
-    refiner_target_log10_pc: float = -6.5
-    fallback_target_log10_pc: float = -7.0
-    fallback_search_mode: str = "j2_drag_cw"
+    cov_inflate: float = 1.5
+    dv_shrink: float = 0.85
+    refiner_target_log10_pc: float = -18.0
+    fallback_target_log10_pc: float = -22.0
+    escalate_target_log10_pc: float = -28.0
+    fallback_search_mode: str = "j2_stm"
     deadline_s: float = 0.05
+
+
+def _inflated_scenario(scenario: ConjunctionScenario, cov_inflate: float) -> ConjunctionScenario:
+    """Inflate initial covariances by the declared fault-envelope upper bound (onboard-only)."""
+    if cov_inflate == 1.0:
+        return scenario
+    return replace(
+        scenario,
+        cov_p_t0=scenario.cov_p_t0 * cov_inflate,
+        cov_s_t0=scenario.cov_s_t0 * cov_inflate,
+    )
+
+
+def _scale_and_clip_dv(dv: np.ndarray, dv_shrink: float, dv_max: float) -> np.ndarray:
+    dv_scaled = dv / max(dv_shrink, 1e-6)
+    norm = float(np.linalg.norm(dv_scaled))
+    if norm > dv_max:
+        return dv_scaled * (dv_max / norm)
+    return dv_scaled
 
 
 @dataclass(frozen=True)
@@ -64,11 +86,17 @@ class CascadeCandidates:
     phat_E: float
 
 
-def check_stage(scenario: ConjunctionScenario, dv: np.ndarray, mode: str = "j2_stm") -> tuple[bool, float]:
-    """Run G0 + independent G1; return (passed, phat) with phat=+inf on any G0/G1 failure."""
+def check_stage(
+    scenario: ConjunctionScenario,
+    dv: np.ndarray,
+    mode: str = "j2_stm",
+    cov_inflate: float = 1.5,
+) -> tuple[bool, float]:
+    """Run G0 + independent G1 (under declared cov_inflate); return (passed, phat) with phat=+inf on failure."""
     if not sanity_g0(scenario, dv):
         return False, float(np.inf)
-    g1 = indep_g1(scenario, dv, mode=mode)
+    sc_eval = _inflated_scenario(scenario, cov_inflate)
+    g1 = indep_g1(sc_eval, dv, mode=mode)
     if not g1.passed or not np.isfinite(g1.runtime.log10_pc_hat):
         return False, float(np.inf)
     return True, float(g1.runtime.log10_pc_hat)
@@ -80,32 +108,37 @@ def default_refiner(
     iter_cap: int,
     config: CascadeConfig | None = None,
 ) -> np.ndarray:
-    """Deterministic-cap Stage B refiner."""
+    """Deterministic-cap Stage B fault-aware 3D minimum-norm refiner."""
     cfg = config or CascadeConfig()
-    return refine_candidate(
-        scenario, dv_init=dv_init, iter_cap=iter_cap, target_log10_pc=cfg.refiner_target_log10_pc
+    sc_inf = _inflated_scenario(scenario, cfg.cov_inflate)
+    dv_eff = refine_candidate(
+        sc_inf, dv_init=dv_init, iter_cap=iter_cap, target_log10_pc=cfg.refiner_target_log10_pc
     )
+    return _scale_and_clip_dv(dv_eff, cfg.dv_shrink, scenario.dv_max)
 
 
 def default_fallback(scenario: ConjunctionScenario, config: CascadeConfig | None = None) -> np.ndarray:
-    """Pre-validated, lambda-independent Stage F tangential fallback maneuver."""
+    """Pre-validated, lambda-independent Stage F fault-aware tangential fallback maneuver."""
     cfg = config or CascadeConfig()
-    return propose_analytic_tangential(
-        scenario, target_log10_pc=cfg.fallback_target_log10_pc, mode=cfg.fallback_search_mode
+    sc_inf = _inflated_scenario(scenario, cfg.cov_inflate)
+    dv_eff = propose_analytic_tangential(
+        sc_inf, target_log10_pc=cfg.fallback_target_log10_pc, mode=cfg.fallback_search_mode
     )
+    return _scale_and_clip_dv(dv_eff, cfg.dv_shrink, scenario.dv_max)
 
 
-def max_risk_reduction(scenario: ConjunctionScenario, mode: str = "j2_stm") -> np.ndarray:
-    """Apply largest-allowed tangential burn (+T or -T) that minimizes runtime Pc."""
-    from evaluators.runtime_pc import evaluate_runtime_pc
-
-    Q0 = rtn_matrix(scenario.state_p_t0)
-    t_hat = Q0[1]
-    dv_plus = scenario.dv_max * t_hat
-    dv_minus = -scenario.dv_max * t_hat
-    p_plus = evaluate_runtime_pc(scenario, dv_plus, mode=mode).log10_pc_hat
-    p_minus = evaluate_runtime_pc(scenario, dv_minus, mode=mode).log10_pc_hat
-    return dv_plus if p_plus <= p_minus else dv_minus
+def max_risk_reduction(
+    scenario: ConjunctionScenario,
+    mode: str = "j2_stm",
+    config: CascadeConfig | None = None,
+) -> np.ndarray:
+    """Fault-aware safe escalation burn targeting escalate_target_log10_pc (capped at dv_max)."""
+    cfg = config or CascadeConfig(runtime_mode=mode)
+    sc_inf = _inflated_scenario(scenario, cfg.cov_inflate)
+    dv_eff = propose_analytic_tangential(
+        sc_inf, target_log10_pc=cfg.escalate_target_log10_pc, mode=cfg.fallback_search_mode
+    )
+    return _scale_and_clip_dv(dv_eff, cfg.dv_shrink, scenario.dv_max)
 
 
 def evaluate_cascade_candidates(
@@ -121,16 +154,16 @@ def evaluate_cascade_candidates(
     fb_fn = fallback_fn or (lambda s: default_fallback(s, cfg))
 
     dv_a = proposer(scenario)
-    _, phat_a = check_stage(scenario, dv_a, mode=cfg.runtime_mode)
+    _, phat_a = check_stage(scenario, dv_a, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
 
     dv_b = ref_fn(scenario, dv_a, cfg.iter_cap)
-    _, phat_b = check_stage(scenario, dv_b, mode=cfg.runtime_mode)
+    _, phat_b = check_stage(scenario, dv_b, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
 
     dv_f = fb_fn(scenario)
-    _, phat_f = check_stage(scenario, dv_f, mode=cfg.runtime_mode)
+    _, phat_f = check_stage(scenario, dv_f, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
 
-    dv_e = max_risk_reduction(scenario, mode=cfg.runtime_mode)
-    _, phat_e = check_stage(scenario, dv_e, mode=cfg.runtime_mode)
+    dv_e = max_risk_reduction(scenario, mode=cfg.runtime_mode, config=cfg)
+    _, phat_e = check_stage(scenario, dv_e, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
 
     return CascadeCandidates(
         dv_A=dv_a, phat_A=phat_a,
@@ -186,7 +219,7 @@ def decide(
     timings["proposer"] = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    ok_a, phat_a = check_stage(scenario, c, mode=cfg.runtime_mode)
+    ok_a, phat_a = check_stage(scenario, c, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
     timings["gate_A"] = time.perf_counter() - t0
 
     if ok_a and (phat_a + lam_A <= log_plim):
@@ -208,7 +241,7 @@ def decide(
     within_deadline = (not enforce_deadline) or ((time.perf_counter() - t_start) < cfg.deadline_s)
     if within_deadline:
         t0 = time.perf_counter()
-        ok_b, phat_b = check_stage(scenario, c2, mode=cfg.runtime_mode)
+        ok_b, phat_b = check_stage(scenario, c2, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
         timings["gate_B"] = time.perf_counter() - t0
 
         if ok_b and (phat_b + lam_B <= log_plim):
@@ -228,7 +261,7 @@ def decide(
     timings["fallback"] = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    ok_f, phat_f = check_stage(scenario, f, mode=cfg.runtime_mode)
+    ok_f, phat_f = check_stage(scenario, f, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
     timings["gate_F"] = time.perf_counter() - t0
 
     if ok_f and (phat_f + lam_F <= log_plim):
@@ -242,10 +275,10 @@ def decide(
             deadline_missed=(total > cfg.deadline_s),
         )
 
-    # Escalate: maximum risk-reducing burn + ground flag
+    # Escalate: fault-aware safe escalation burn + ground flag
     t0 = time.perf_counter()
-    e_dv = max_risk_reduction(scenario, mode=cfg.runtime_mode)
-    _, phat_e = check_stage(scenario, e_dv, mode=cfg.runtime_mode)
+    e_dv = max_risk_reduction(scenario, mode=cfg.runtime_mode, config=cfg)
+    _, phat_e = check_stage(scenario, e_dv, mode=cfg.runtime_mode, cov_inflate=cfg.cov_inflate)
     timings["escalate"] = time.perf_counter() - t0
     total = time.perf_counter() - t_start
     return CascadeDecision(

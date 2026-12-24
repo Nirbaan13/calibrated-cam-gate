@@ -97,6 +97,14 @@ def _baseline_worker(args):
         row[f"u_rob_{tag}"] = ref_r.unsafe
         row[f"dv_rob_{tag}"] = float(np.linalg.norm(dv_r))
 
+    # Fixed along-track (+T) heuristic baselines (no AI, no gate, no backup)
+    from sim.propagators import rtn_matrix
+    t_hat = rtn_matrix(sc.state_p_t0)[1]
+    for dm_tag, dm_val in (("010", 0.10), ("020", 0.20), ("036", 0.36), ("060", 0.60), ("100", 1.00)):
+        ref_ft = evaluate_reference_pc(sc, dm_val * t_hat, fault=fault)
+        row[f"u_ft_{dm_tag}"] = ref_ft.unsafe
+        row[f"dv_ft_{dm_tag}"] = dm_val
+
     return row
 
 
@@ -183,7 +191,7 @@ def run_phase3(
     t_part_a = time.perf_counter() - t0
     print(f"Part A scenario evaluation finished in {t_part_a:.1f}s ({n_base_pool / t_part_a:.1f} scen/s)", flush=True)
 
-    lams = default_lambda_grid(12.0, 1201)
+    lams = default_lambda_grid(26.0, 2601)
     n_cal = n_base_pool // 2
     base_seed_rows = []
 
@@ -200,8 +208,21 @@ def run_phase3(
                 "method": f"FixedTarget_1e-{tgt}",
                 "gated_joint_risk": float(te[f"u_fix_{tgt}"].mean()),
                 "total_executed_risk": float(te[f"u_fix_{tgt}"].mean()),
+                "accept_A_rate": 1.0,
                 "escalate_rate": 0.0,
                 "mean_dv_executed": float(te[f"dv_fix_{tgt}"].mean()),
+            })
+
+        # Fixed along-track (+T) heuristic baselines (no AI, no gate, no backup)
+        for dm_tag, dm_val in (("010", 0.10), ("020", 0.20), ("036", 0.36), ("060", 0.60), ("100", 1.00)):
+            base_seed_rows.append({
+                "envelope": envelope.name, "cal_seed": s_idx, "alpha": np.nan,
+                "method": f"FixedPlusT_{dm_val:.2f}",
+                "gated_joint_risk": float(te[f"u_ft_{dm_tag}"].mean()),
+                "total_executed_risk": float(te[f"u_ft_{dm_tag}"].mean()),
+                "accept_A_rate": 1.0,
+                "escalate_rate": 0.0,
+                "mean_dv_executed": float(te[f"dv_ft_{dm_tag}"].mean()),
             })
 
         # Chance-constrained / robust CAM baselines
@@ -211,6 +232,7 @@ def run_phase3(
                 "method": f"RobustCAM_a{a_rob}",
                 "gated_joint_risk": float(te[f"u_rob_{tag}"].mean()),
                 "total_executed_risk": float(te[f"u_rob_{tag}"].mean()),
+                "accept_A_rate": 1.0,
                 "escalate_rate": 0.0,
                 "mean_dv_executed": float(te[f"dv_rob_{tag}"].mean()),
             })
@@ -228,6 +250,7 @@ def run_phase3(
                 "method": "SingleStage_CRC",
                 "gated_joint_risk": float(u_gated_1.mean()),
                 "total_executed_risk": float(u_tot_1.mean()),
+                "accept_A_rate": float(acc_1.mean()),
                 "escalate_rate": float((~acc_1).mean()),
                 "mean_dv_executed": float(dv_exec_1.mean()),
             })
@@ -247,6 +270,7 @@ def run_phase3(
                 "method": "Cascade3_CRC",
                 "gated_joint_risk": mc["gated_joint_risk"],
                 "total_executed_risk": mc["total_executed_risk"],
+                "accept_A_rate": mc["accept_A_rate"],
                 "escalate_rate": mc["escalate_rate"],
                 "mean_dv_executed": mc["mean_dv_executed"],
             })
@@ -381,14 +405,16 @@ def run_phase3(
         s = {
             "gated_risk": _summarize_20seeds(grp["gated_joint_risk"].to_numpy()),
             "total_risk": _summarize_20seeds(grp["total_executed_risk"].to_numpy()),
+            "accept_A_rate": _summarize_20seeds(grp["accept_A_rate"].to_numpy()),
             "escalate_rate": _summarize_20seeds(grp["escalate_rate"].to_numpy()),
             "mean_dv": _summarize_20seeds(grp["mean_dv_executed"].to_numpy()),
         }
         summary_a[key] = s
         print(
-            f"{key:24s} | gated={s['gated_risk']['mean']:.4f} [{s['gated_risk']['p05']:.4f},{s['gated_risk']['p95']:.4f}] | "
+            f"{key:24s} | gated={s['gated_risk']['mean']:.4f} | "
             f"total={s['total_risk']['mean']:.4f} [{s['total_risk']['p05']:.4f},{s['total_risk']['p95']:.4f}] | "
-            f"esc={s['escalate_rate']['mean']:.3f} | dv={s['mean_dv']['mean']:.4f} [{s['mean_dv']['p05']:.4f},{s['mean_dv']['p95']:.4f}] m/s",
+            f"accA={s['accept_A_rate']['mean']:.3f} esc={s['escalate_rate']['mean']:.3f} | "
+            f"dv={s['mean_dv']['mean']:.4f} [{s['mean_dv']['p05']:.4f},{s['mean_dv']['p95']:.4f}] m/s",
             flush=True,
         )
 
