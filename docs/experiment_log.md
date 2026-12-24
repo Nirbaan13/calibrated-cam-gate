@@ -132,3 +132,16 @@
   - Phase 7 (`x86_64`, `n=150`, loaded `locked_spec` lambdas): `P1_mlp` (`lam_A=5.15`) `mean=32.30 ms, p95=61.26 ms, p99=66.88 ms, acc_A=35.3%, miss@50ms=24.7%`; `P2_ppo` (`lam_A=inf`) `mean=40.54 ms, p99=60.40 ms`; `P3_poly` (`lam_A=2.93`) `mean=38.22 ms, p99=82.52 ms, miss@50ms=46.0%`; `P4_analytic` (`lam_A=inf`) `mean=60.22 ms, p99=89.75 ms, miss@50ms=78.0%`.
 
 
+
+## 2026-12-24 — ARM64 Locked-Spec Hardware Benchmark & Acta Astronautica (`elsarticle`) PDF
+
+- **ARM64 Benchmark (`scripts/bench_arm64.py`, GCP `t2a-standard-2`, 2-core `aarch64`, $n=200$, loading `results/calibrated_lambdas_locked_spec.json`):**
+  - `P1_mlp` ($\hat{\lambda}_A=5.15$): mean `22.62 ms`, p95 `42.93 ms`, p99 `51.78 ms`, max `52.82 ms`, Stage A acc `31.5%`, miss@50ms `1.5%`, miss@100ms `0.0%`.
+  - `P2_ppo` ($\hat{\lambda}_A=\infty$): mean `27.61 ms`, p95 `40.17 ms`, p99 `48.50 ms`, max `53.12 ms`, Stage A acc `0.0%`, miss@50ms `0.5%`, miss@100ms `0.0%`.
+  - `P3_poly` ($\hat{\lambda}_A=2.93$): mean `27.68 ms`, p95 `51.50 ms`, p99 `57.13 ms`, max `58.23 ms`, Stage A acc `27.5%`, miss@50ms `7.0%`, miss@100ms `0.0%`.
+  - `P4_analytic` ($\hat{\lambda}_A=\infty$): mean `38.85 ms`, p95 `55.68 ms`, p99 `64.26 ms`, max `66.73 ms`, Stage A acc `0.0%`, miss@50ms `20.0%`, miss@100ms `0.0%`.
+  - Saved summary to `results/hardware/latency_summary_arm64_locked_spec.json` (and `.parquet`); deleted `cam-gate-arm64` VM (`Listed 0 items`).
+- **Elsevier `elsarticle` Conversion & PDF Build:**
+  - Converted `paper/main.tex` to `\documentclass[preprint,12pt]{elsarticle}`, `\journal{Acta Astronautica}`, `\bibliographystyle{elsarticle-num}`.
+  - Updated `paper/generate_paper_macros.py` to emit 71 macros (including ARM64) and `\resizebox{\textwidth}{!}{...}`-wrapped tables (zero table overflow).
+  - Compiled `paper/main.pdf` (17 pages, zero LaTeX/BibTeX errors, zero undefined citations/references).

@@ -3,7 +3,7 @@
 \centering
 \caption{Onboard-observable shift mitigation across regimes $R_0$--$R_6$ under the locked fault envelope ($\alpha=0.02$, 20 calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime). Oracle Mondrian is shown only as an upper-bound reference (unavailable on held-out $R_6$).}
 \label{tab:partb}
-\footnotesize
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrr}
 \toprule
 Regime (OD AUROC) & Method & Gated Risk [p05, p95] & Total Risk & Accept & Mean $\|\Delta v\|$ (m/s) \\
@@ -31,5 +31,6 @@ $R6^*$ (0.977) & Weighted CRC (CDM only) & 0.0263 [0.0234, 0.0298] & 0.0305 & 29
 $R6^*$ (0.977) & Weighted CRC (CDM + OD) & 0.0000 [0.0000, 0.0000] & 0.0045 & 0.0\% & 1.0000 \\
 $R6^*$ (0.977) & \textbf{Onboard Shift-Adaptive} & 0.0144 [0.0114, 0.0185] & 0.0188 & 17.6\% & 0.8277 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}

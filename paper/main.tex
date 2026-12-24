@@ -1,11 +1,11 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[preprint,12pt]{elsarticle}
 
-\usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{hyperref}
 \usepackage{xcolor}
+\usepackage{xurl}
 \usepackage{tcolorbox}
 
 \hypersetup{
@@ -15,18 +15,27 @@
   urlcolor=blue!60!black
 }
 
+\journal{Acta Astronautica}
+
 \input{generated_metrics.tex}
 
-\title{\textbf{Calibrated Runtime Assurance for Learned Collision-Avoidance Maneuvers under Model Mismatch and Thruster Faults}}
-\author{Nirbaan Singh}
-\date{December 2026}
-
 \begin{document}
-\maketitle
+
+\begin{frontmatter}
+
+\title{Calibrated Runtime Assurance for Learned Collision-Avoidance Maneuvers under Model Mismatch and Thruster Faults}
+
+\author{Nirbaan Singh}
 
 \begin{abstract}
 Learned maneuver proposers---such as supervised neural networks and reinforcement learning policies---can generate impulsive Low Earth Orbit (LEO) collision-avoidance maneuvers (CAMs) in sub-millisecond inference time, but offer no finite-sample safety guarantee when executed under unmodeled orbital perturbations, covariance mis-scaling, and thruster execution faults. We formulate a proposer-agnostic, three-stage runtime assurance (RTA) cascade that pairs an independent physics check ($G_1$, using $J_2$ dynamics and state-transition-matrix covariance propagation) with a conformally calibrated acceptance gate ($G_2$), a deterministic-cap sequential minimum-norm refiner, a pre-validated $\lambda$-independent tangential fallback, and an explicit escalation rule whose executed risk and $\Delta v$ are counted in total system performance. We validate the reference propagator against Orekit~13.1 across \OrekitOrbits{} LEO orbits (1--12\,h; median position residual \OrekitHighGravMedM{}\,m, max \OrekitHighGravMaxM{}\,m for $J_2+J_3+J_4+C_{22}/S_{22}$) and validate 2D encounter-plane $P_c$ against 3D rectilinear Monte Carlo across \MCTotalCases{} cases including low relative velocity (50--1{,}000\,m/s; \MCNomConsistPct{}\% nominal and \MCLowConsistPct{}\% low-velocity consistency within $3\sigma$). Over \PThreeSeeds{} calibration seeds ($n_{\mathrm{cal}}=\PThreeCal{}$, $n_{\mathrm{test}}=\PThreeCal{}$) with encounter geometry and target/chaser covariances anchored to ESA Kelvins statistics, deterministic fixed-target optimization ($10^{-5}$--$10^{-8}$) and model-based chance-constrained CAM fail under the locked fault envelope (\LockFixEightRisk{}\%--\LockFixFiveRisk{}\% and \LockRobOneRisk{}\% unsafe, respectively). At $\alpha = 0.05$ under the locked fault envelope, three-stage Cascade-CRC achieves both \LockCascFiveRiskRedPct{}\% lower total executed risk (\LockCascFiveRisk{} vs.\ \LockSingFiveRisk{}) and \LockCascFiveDVSavingsPct{}\% lower executed $\Delta v$ (\LockCascFiveDV{} vs.\ \LockSingFiveDV{}\,m/s) than single-stage CRC; under a narrower sensitivity envelope ($p_{\mathrm{miss}}=0.001$), Cascade-CRC reduces executed $\Delta v$ by \NarrDVRatioOne{}$\times$ at $\alpha=0.01$ and \NarrDVRatioFive{}$\times$ at $\alpha=0.05$ at lower total risk. We also document negative results honestly: at $\alpha=0.01$ under the locked envelope ($p_{\mathrm{miss}}=0.01$), the missed-burn floor drives high escalation (\LockCascOneEscPct{}\%); static Conjunction Data Message (CDM) density-ratio weighting cannot detect force-model shift; and onboard 1-orbit GNSS-vs-$J_2$ orbit-determination residuals detect severe drag/storm regimes ($R_4$--$R_6$, AUROC \DetAurocRSix{}--\DetAurocRFour{}) without oracle regime labels while remaining below the 5\,m GNSS noise floor for subtle perturbations ($R_1$--$R_3$, AUROC \DetAurocRTwo{}--\DetAurocROne{}).
 \end{abstract}
+
+\begin{keyword}
+Collision avoidance maneuver \sep Runtime assurance \sep Conformal risk control \sep Space traffic management \sep Onboard autonomy \sep Distribution shift
+\end{keyword}
+
+\end{frontmatter}
 
 \section{Introduction}
 The rapid expansion of active constellations and debris in Low Earth Orbit (LEO) has made autonomous collision avoidance maneuver (CAM) design an active research priority \cite{pavanello2025cammary}. Learned maneuver proposers---including neural networks trained to warm-start trajectory optimizers \cite{banerjee2020learning,banerjee2025astrobee} and reinforcement learning (RL) policies for maneuver timing and sizing \cite{ferrara2025mdp}---offer sub-millisecond inference, but provide no finite-sample bound on collision probability ($P_c$) under unmodeled orbital perturbations, covariance mis-scaling, and thruster execution faults.
@@ -116,7 +125,7 @@ Accordingly, we do not claim formal non-monotonic CRC bounds on $L_{\mathrm{tota
 \textbf{Onboard-observable shift indicators.} To replace oracle regime labels ($R_0$--$R_6$), we introduce a 6D onboard-observable telemetry feature vector computed from the primary spacecraft's own 1-orbit (5{,}400\,s) propagation residual comparing the onboard nominal $J_2$ model against GNSS-observed orbital evolution (with 5\,m $1\sigma$ position noise and 0.01\,m/s velocity noise): log-magnitude RTN residuals, total 3D residual, signed log specific-energy drift $\Delta \varepsilon$, and primary altitude. A Mahalanobis shift detector is fit solely on nominal $R_0$ telemetry and used to trigger conservative abstention/escalation when a shift is detected, requiring zero oracle regime knowledge.
 
 \section{Results}
-\subsection{Baselines and Executed $\Delta v$ at Matched Risk (\PThreeSeeds{} Calibration Seeds)}
+\subsection{Baselines and Executed \texorpdfstring{$\Delta v$}{Delta-v} at Matched Risk (\PThreeSeeds{} Calibration Seeds)}
 Table~\ref{tab:parta} compares deterministic fixed-target optimization ($P_3$ targeting $10^{-5}$--$10^{-8}$), model-based chance-constrained/robust CAM (inflating covariance and shrinking effective burn magnitude to $(1-\alpha)$ quantiles of the declared envelope), single-stage CRC ($P_1 \to G_2 \to \text{escalate}$), and three-stage Cascade-CRC over \PThreeSeeds{} independent calibration/test splits ($n_{\mathrm{cal}}=\PThreeCal{}$, $n_{\mathrm{test}}=\PThreeCal{}$).
 
 \input{table_parta.tex}
@@ -135,7 +144,7 @@ Three findings emerge clearly:
   \item \textbf{Honest failure mode at $\alpha \approx p_{\mathrm{miss}}$ and small $n_{\mathrm{cal}}$:} Under the locked envelope at $\alpha=0.01$, $p_{\mathrm{miss}}=0.01$ sits at the target risk budget; Cascade-CRC holds gated risk to \LockCascOneGatedRisk{} and total executed risk to \LockCascOneTotalRisk{}, but must escalate \LockCascOneEscPct{}\% of encounters. Furthermore, in our pilot at $n_{\mathrm{cal}}=300$, naive union-bound splitting ($\alpha_F = 0.20\alpha = 0.002 < 1/(n_{\mathrm{cal}}+1)$) forced $\hat{\lambda}_F = \infty$ and caused higher escalation than single-stage CRC, confirming that multi-stage budget splitting requires $n_{\mathrm{cal}} \gg 1/\alpha_{\min}$.
 \end{enumerate}
 
-\subsection{Onboard-Observable Shift Mitigation Across $R_0$--$R_6$}
+\subsection{Onboard-Observable Shift Mitigation Across \texorpdfstring{$R_0$--$R_6$}{R0-R6}}
 Table~\ref{tab:partb} and Figure~\ref{fig:shift} evaluate perturbation shift across $R_0$--$R_6$ ($\alpha=0.02$, \PThreeSeeds{} calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime) under the locked fault envelope.
 
 \input{table_partb.tex}
@@ -149,21 +158,21 @@ Table~\ref{tab:partb} and Figure~\ref{fig:shift} evaluate perturbation shift acr
 
 The 1-orbit GNSS-vs-$J_2$ shift detector separates severe drag and storm regimes from nominal $R_0$ with zero oracle labels: AUROC = \DetAurocRFour{} ($R_4$), \DetAurocRFive{} ($R_5$), and \DetAurocRSix{} (held-out diurnal-bulge $R_6$). On $R_5$ and $R_6$, unadjusted $R_0$-CRC degrades to \ShiftRFiveUnadjGated{} and \ShiftRSixUnadjGated{} gated risk; static CDM-only density-ratio weighting fails similarly (\ShiftRFiveCDMGated{} on $R_5$), confirming that static pre-burn CDM features cannot observe force-model shift. In contrast, the thresholded \textbf{Onboard Shift-Adaptive} gate matches oracle Mondrian acceptance on nominal $R_0$ (\ShiftRZeroAdaptAcc{}\% vs.\ \ShiftRZeroOracleAcc{}\%) while restoring gated risk below $\alpha=0.02$ on both $R_5$ (\ShiftRFiveAdaptGated{}) and held-out $R_6$ (\ShiftRSixAdaptGated{}).
 
-Two negative results are reported directly: (i) over a single 1-orbit arc with 5\,m GNSS noise, subtle non-storm perturbations ($R_1$: higher gravity, $R_2$: ballistic-coefficient spread, $R_3$: SRP) remain below the GNSS noise floor (AUROC \DetAurocROne{}, \DetAurocRTwo{}, \DetAurocRThree{}), so multi-orbit OD residuals are needed to detect them; and (ii) importance-weighted CRC using `[CDM + OD]` features (`Weighted CRC (CDM + OD)`) collapses to $0.0\%$ acceptance on $R_5$/$R_6$ because the shifted OD residual distributions have near-disjoint support from $R_0$, causing density-ratio weight degeneracy.
+Two negative results are reported directly: (i) over a single 1-orbit arc with 5\,m GNSS noise, subtle non-storm perturbations ($R_1$: higher gravity, $R_2$: ballistic-coefficient spread, $R_3$: SRP) remain below the GNSS noise floor (AUROC \DetAurocROne{}, \DetAurocRTwo{}, \DetAurocRThree{}), so multi-orbit OD residuals are needed to detect them; and (ii) importance-weighted CRC using \texttt{[CDM + OD]} features (\texttt{Weighted CRC (CDM + OD)}) collapses to $0.0\%$ acceptance on $R_5$/$R_6$ because the shifted OD residual distributions have near-disjoint support from $R_0$, causing density-ratio weight degeneracy.
 
 \subsection{Unified-Cascade Proposer Comparison and Runtime Latency}
-Table~\ref{tab:phase57} and Figure~\ref{fig:latency} report the unified-cascade evaluation across all four proposers ($P_1$ MLP, $P_2$ PPO, $P_3$ recursive polynomial, $P_4$ analytic tangential) under the locked fault envelope, together with end-to-end $x86\_64$ wall-clock latency ($n=150$) loading calibrated thresholds directly from \texttt{calibrated\_lambdas\_locked\_spec.json}.
+Table~\ref{tab:phase57} and Figure~\ref{fig:latency} report the unified-cascade evaluation across all four proposers ($P_1$ MLP, $P_2$ PPO, $P_3$ recursive polynomial, $P_4$ analytic tangential) under the locked fault envelope, together with end-to-end wall-clock latency on $x86\_64$ ($n=150$) and a 2-core ARM64 VM (\texttt{t2a-standard-2}, \texttt{aarch64}, $n=200$) loading calibrated thresholds directly from \texttt{calibrated\_\allowbreak lambdas\_\allowbreak locked\_\allowbreak spec.json}.
 
 \input{table_phase5_7.tex}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.78\linewidth]{figures/fig4_unified_latency_cdf.png}
-  \caption{End-to-end unified-cascade runtime path latency CDF ($x86\_64$, $n=150$) using calibrated thresholds loaded from \texttt{calibrated\_lambdas\_locked\_spec.json}, with 15, 25, and 50\,ms deadline markers.}
+  \caption{End-to-end unified-cascade runtime path latency CDF ($x86\_64$, $n=150$) using calibrated thresholds loaded from \texttt{calibrated\_\allowbreak lambdas\_\allowbreak locked\_\allowbreak spec.json}, with 15, 25, and 50\,ms deadline markers.}
   \label{fig:latency}
 \end{figure}
 
-When thresholds are loaded honestly from the locked-envelope calibration rather than hardcoded from a narrower envelope, $P_1$ (MLP) achieves the lowest mean latency (\LatPOneMeanMs{}\,ms, p99 \LatPOnePnnMs{}\,ms, \LatPOneAccPct{}\% Stage A acceptance, \LatPOneMissFiftyPct{}\% misses at 50\,ms) compared to cold-start $P_3$ (\LatPThreeMeanMs{}\,ms mean, \LatPThreePnnMs{}\,ms p99, \LatPThreeMissFiftyPct{}\% misses) and $P_4$ (\LatPFourMeanMs{}\,ms mean, \LatPFourMissFiftyPct{}\% misses). Under the locked envelope's $p_{\mathrm{miss}}=0.01$ and $n_{\mathrm{cal},A}=500$, $P_2$ (PPO) and $P_4$ calibrate to $\hat{\lambda}_A = \infty$, routing all encounters to Stages F/E (\LatPTwoMeanMs{}\,ms and \LatPFourMeanMs{}\,ms mean).
+When thresholds are loaded honestly from the locked-envelope calibration rather than hardcoded from a narrower envelope, $P_1$ (MLP) achieves the lowest mean latency on $x86\_64$ (\LatPOneMeanMs{}\,ms, p99 \LatPOnePnnMs{}\,ms, \LatPOneAccPct{}\% Stage A acceptance, \LatPOneMissFiftyPct{}\% misses at 50\,ms) compared to cold-start $P_3$ (\LatPThreeMeanMs{}\,ms mean, \LatPThreePnnMs{}\,ms p99, \LatPThreeMissFiftyPct{}\% misses) and $P_4$ (\LatPFourMeanMs{}\,ms mean, \LatPFourMissFiftyPct{}\% misses). Under the locked envelope's $p_{\mathrm{miss}}=0.01$ and $n_{\mathrm{cal},A}=500$, $P_2$ (PPO) and $P_4$ calibrate to $\hat{\lambda}_A = \infty$, routing all encounters to Stages F/E (\LatPTwoMeanMs{}\,ms and \LatPFourMeanMs{}\,ms mean). On 2-core ARM64, the same ordering holds with sub-100\,ms worst-case execution across all four proposers (0.0\% misses at 100\,ms): $P_1$ averages \ArmPOneMeanMs{}\,ms (p99 \ArmPOnePnnMs{}\,ms, \ArmPOneMissFiftyPct{}\% misses at 50\,ms) versus \ArmPThreeMeanMs{}\,ms for $P_3$ (p99 \ArmPThreePnnMs{}\,ms, \ArmPThreeMissFiftyPct{}\% misses) and \ArmPFourMeanMs{}\,ms for $P_4$ (p99 \ArmPFourPnnMs{}\,ms, \ArmPFourMissFiftyPct{}\% misses).
 
 \section{Limitations}
 First, statistical guarantees hold relative to the reference evaluator $P_c^*$, not physical spaceflight truth; while 2D $P_c$ matched 3D rectilinear Monte Carlo across \MCTotalCases{} encounters down to 50\,m/s, curved-trajectory long encounters ($v_{\mathrm{rel}} \lesssim 10\text{ m/s}$) require nonlinear 3D Monte Carlo. Second, single-burn missed-burn probability $p_{\mathrm{miss}}$ sets an irreducible floor on total executed risk; achieving total risk well below $0.01$ under $p_{\mathrm{miss}}=0.01$ requires multi-burn re-plan opportunities rather than tighter single-burn margins. Third, our 1-orbit onboard OD shift indicator detects severe atmospheric drag/storm regimes ($R_4$--$R_6$) but not subtle gravity/SRP shifts ($R_1$--$R_3$) within a 5\,m GNSS noise floor. Fourth, our study addresses single impulsive LEO conjunctions; multi-conjunction sequences and continuous low-thrust arcs remain future work.
@@ -177,6 +186,6 @@ All simulation code, calibration routines, unit and regression tests ($T_1$--$T_
 \section*{Declaration of Generative AI and AI-Assisted Technologies}
 During the preparation of this work, the author used AI-assisted coding and writing tools (Google Antigravity / Gemini) to assist with software engineering, refactoring, unit test scaffolding, literature verification, and manuscript drafting. After using these tools, the author reviewed, audited, verified, and edited the code, experimental outputs, citations, and manuscript text, and takes full responsibility for the content of the publication.
 
-\bibliographystyle{plain}
+\bibliographystyle{elsarticle-num}
 \bibliography{refs}
 \end{document}

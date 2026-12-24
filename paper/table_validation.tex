@@ -3,7 +3,7 @@
 \centering
 \caption{Reference simulator validation: (top) numerical propagator vs.\ Orekit~13.1 across 50 LEO orbits (1--12\,h); (bottom) 2D encounter-plane $P_c$ vs.\ 3D rectilinear Monte Carlo (200{,}000 draws/case, 1{,}050 cases including low relative velocity).}
 \label{tab:validation}
-\small
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lrrrr}
 \toprule
 Orekit Force Model ($n=50$) & Med.\ Pos.\ (m) & p95 Pos.\ (m) & Max Pos.\ (m) & Max Vel.\ (m/s) \\
@@ -19,5 +19,6 @@ Nominal Kelvins ($1$--$15$\,km/s) & 800 & 99.9\% & 0.42 & 1.82 \\
 Low $v_{\mathrm{rel}}$ ($50$--$1{,}000$\,m/s) & 250 & 100.0\% & 0.49 & 1.95 \\
 Very low $v_{\mathrm{rel}}$ ($50$--$200$\,m/s) & 121 & 100.0\% & 0.53 & 2.06 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
