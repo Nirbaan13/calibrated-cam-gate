@@ -2,37 +2,42 @@
   "alpha_cascade": 0.02,
   "alpha_single": 0.01,
   "config": {
-    "fallback_search_mode": "j2_drag_cw",
-    "fallback_target_log10_pc": -7.0,
+    "cov_inflate": 1.5,
+    "dv_shrink": 0.85,
+    "escalate_target_log10_pc": -28.0,
+    "fallback_search_mode": "j2_stm",
+    "fallback_target_log10_pc": -22.0,
     "iter_cap": 6,
-    "refiner_target_log10_pc": -6.5,
+    "refiner_target_log10_pc": -18.0,
     "runtime_mode": "j2_stm"
   },
   "envelope": "locked_spec",
+  "n_cal": 1500,
+  "n_test": 1500,
   "proposers": {
     "P1_mlp": {
-      "lam_A": 5.15,
-      "lam_B": 4.8500000000000005,
-      "lam_F": 8.8,
-      "lam_single_crc": 5.15
+      "lam_A": 17.97,
+      "lam_B": 25.19,
+      "lam_F": 25.21,
+      "lam_single_crc": 17.71
     },
     "P2_ppo": {
-      "lam_A": null,
-      "lam_B": null,
-      "lam_F": 10.59,
-      "lam_single_crc": null
+      "lam_A": 7.95,
+      "lam_B": 19.73,
+      "lam_F": 25.21,
+      "lam_single_crc": 6.3500000000000005
     },
     "P3_poly": {
-      "lam_A": 2.93,
-      "lam_B": 2.57,
-      "lam_F": 10.59,
-      "lam_single_crc": 2.93
+      "lam_A": 16.69,
+      "lam_B": 22.73,
+      "lam_F": 25.21,
+      "lam_single_crc": 16.65
     },
     "P4_analytic": {
-      "lam_A": null,
-      "lam_B": null,
-      "lam_F": 10.59,
-      "lam_single_crc": null
+      "lam_A": 16.77,
+      "lam_B": 22.830000000000002,
+      "lam_F": 25.21,
+      "lam_single_crc": 16.68
     }
   }
 }

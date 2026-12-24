@@ -102,6 +102,13 @@ def make_fig2_matched_risk_dv() -> Path:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.5))
 
     def _plot_panel(ax, pa: dict, title: str):
+        # Fixed along-track (+T) heuristic baseline (0.10-1.00 m/s, no AI/gate/backup)
+        fpt_keys = ["FixedPlusT_0.10", "FixedPlusT_0.20", "FixedPlusT_0.36", "FixedPlusT_0.60", "FixedPlusT_1.00"]
+        if all(k in pa for k in fpt_keys):
+            fpt_x = [pa[k]["total_risk"]["mean"] for k in fpt_keys]
+            fpt_y = [pa[k]["mean_dv"]["mean"] for k in fpt_keys]
+            ax.plot(fpt_x, fpt_y, "s--", color="#1f77b4", lw=1.8, ms=6, label=r"Fixed $+T$ (0.10–1.00 m/s)")
+
         # Fixed-target curve
         ft_keys = ["FixedTarget_1e-5", "FixedTarget_1e-6", "FixedTarget_1e-7", "FixedTarget_1e-8"]
         ft_x = [pa[k]["total_risk"]["mean"] for k in ft_keys]
@@ -145,12 +152,12 @@ def make_fig2_matched_risk_dv() -> Path:
         ax.axvline(0.01, color="k", ls=":", lw=1.0, alpha=0.6)
         ax.axvline(0.05, color="k", ls="--", lw=1.0, alpha=0.5)
         ax.set_xscale("log")
-        ax.set_xlim(0.005, 0.55)
-        ax.set_ylim(0.0, 0.90)
+        ax.set_xlim(0.0008, 0.55)
+        ax.set_ylim(0.0, 1.05)
         ax.set_xlabel("Total Executed Risk (incl. escalations, log scale)")
         ax.set_ylabel(r"Mean Executed $\|\Delta v\|$ (m/s)")
         ax.set_title(title)
-        ax.legend(loc="upper right", fontsize=7.8)
+        ax.legend(loc="upper right", fontsize=7.5)
 
     _plot_panel(ax1, d_lock, "A. Locked Fault Envelope ($p_{\\mathrm{miss}}=0.01$, 20 seeds)")
     _plot_panel(ax2, d_narr, "B. Narrow Sensitivity Envelope ($p_{\\mathrm{miss}}=0.001$, 20 seeds)")
@@ -210,7 +217,7 @@ def make_fig3_onboard_shift_mitigation() -> Path:
     ax2.axvspan(2.5, 3.5, color="#9467bd", alpha=0.10)
     ax2.set_xticks(x)
     ax2.set_xticklabels(["R0\n(Nom)", "R2\n($B_C$)", "R5\n(Storm)", "R6*\n(Held-out)"])
-    ax2.set_ylim(0.0, 0.042)
+    ax2.set_ylim(0.0, 0.078)
     ax2.set_ylabel("Gated Joint Risk (mean & 90% interval)")
     ax2.set_title("B. Shift Mitigation Without Oracle Labels ($\\alpha=0.02$, 20 seeds)")
     ax2.legend(loc="upper left", fontsize=7.8, ncol=2)
@@ -221,14 +228,19 @@ def make_fig3_onboard_shift_mitigation() -> Path:
 
 def make_fig4_unified_latency_cdf() -> Path:
     df = pd.read_parquet("results/phase7_latency_samples_locked_spec.parquet")
+    s_df = pd.read_parquet("results/phase7_latency_summary_locked_spec.parquet").set_index("proposer")
+    n_per_prop = len(df[df["proposer"] == "P1_mlp"])
     fig, ax = plt.subplots(figsize=(7.6, 4.3))
 
-    for pname, color, label in [
-        ("P1_mlp", "#1f77b4", "$P_1$ (MLP, $\\hat{\\lambda}_A=5.15$)"),
-        ("P2_ppo", "#2ca02c", "$P_2$ (PPO, $\\hat{\\lambda}_A=\\infty$)"),
-        ("P3_poly", "#d62728", "$P_3$ (Cold Poly, $\\hat{\\lambda}_A=2.93$)"),
-        ("P4_analytic", "#ff7f0e", "$P_4$ (Analytic, $\\hat{\\lambda}_A=\\infty$)"),
+    for pname, color, nice in [
+        ("P1_mlp", "#1f77b4", "$P_1$ (MLP"),
+        ("P2_ppo", "#2ca02c", "$P_2$ (PPO"),
+        ("P3_poly", "#d62728", "$P_3$ (Cold Poly"),
+        ("P4_analytic", "#ff7f0e", "$P_4$ (Analytic"),
     ]:
+        lam_val = float(s_df.loc[pname, "lam_A"])
+        lam_s = r"\infty" if np.isinf(lam_val) else f"{lam_val:.2f}"
+        label = f"{nice}, $\\hat{{\\lambda}}_A={lam_s}$)"
         vals = np.sort(df[df["proposer"] == pname]["latency_ms"].to_numpy())
         ys = np.linspace(0, 1, len(vals))
         ax.plot(vals, ys, lw=2.0, color=color, label=label)
@@ -238,7 +250,7 @@ def make_fig4_unified_latency_cdf() -> Path:
 
     ax.set_xlabel("End-to-end runtime path latency (ms)")
     ax.set_ylabel("Empirical CDF")
-    ax.set_title("Unified-Cascade Runtime Latency CDF ($x86\\_64$, Locked Envelope, $n=150$)")
+    ax.set_title(f"Unified-Cascade Runtime Latency CDF ($x86\\_64$, Locked Envelope, $n={n_per_prop}$)")
     ax.set_xlim(0.0, 108.0)
     ax.legend(loc="lower right", ncol=2, fontsize=8.0)
 

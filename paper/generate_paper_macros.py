@@ -10,13 +10,14 @@ experiments:
   - results/cascade_summary_R0_locked_spec.parquet
   - results/calibrated_lambdas_locked_spec.json
   - results/phase7_latency_summary_locked_spec.parquet
+  - results/hardware/latency_summary_arm64_locked_spec.json
 
 Writes:
   - paper/generated_metrics.tex (LaTeX macros for prose numbers)
   - paper/table_validation.tex  (Orekit + 1,050-case 3D-MC validation table)
-  - paper/table_parta.tex       (20-seed baselines & delta-v at matched risk, both envelopes)
-  - paper/table_partb.tex       (20-seed onboard shift indicators across R0-R6)
-  - paper/table_phase5_7.tex    (Unified-cascade Phase 5 & Phase 7 locked_spec latency)
+  - paper/table_parta.tex       (20-seed baselines incl. Fixed +T & all alphas 0.01/0.02/0.05)
+  - paper/table_partb.tex       (20-seed strictly causal onboard shift indicators across R0-R6)
+  - paper/table_phase5_7.tex    (Unified Kelvins Phase 5 & Phase 7 x86_64/ARM64 latency)
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ def _fmt_interval(d: dict[str, float], digits: int = 4, pct: bool = False) -> st
     return f"{d['mean']*scale:.{digits}f}{suf} [{d['p05']*scale:.{digits}f}, {d['p95']*scale:.{digits}f}]"
 
 
-def _fmt_num(x: float, digits: int = 4) -> str:
+def _fmt_num(x: float, digits: int = 2) -> str:
     if np.isinf(x):
         return r"$\infty$"
     return f"{x:.{digits}f}"
@@ -69,11 +70,15 @@ def main() -> None:
     pb_l = p3_lock["part_b"]
     det_l = p3_lock["detector"]
 
-    # Ratios derived directly from saved JSON values
-    dv_ratio_narr_a001 = pa_n["SingleStage_CRC_a0.01"]["mean_dv"]["mean"] / pa_n["Cascade3_CRC_a0.01"]["mean_dv"]["mean"]
-    dv_ratio_narr_a005 = pa_n["SingleStage_CRC_a0.05"]["mean_dv"]["mean"] / pa_n["Cascade3_CRC_a0.05"]["mean_dv"]["mean"]
-    dv_savings_lock_a005 = 100.0 * (1.0 - pa_l["Cascade3_CRC_a0.05"]["mean_dv"]["mean"] / pa_l["SingleStage_CRC_a0.05"]["mean_dv"]["mean"])
-    risk_red_lock_a005 = 100.0 * (1.0 - pa_l["Cascade3_CRC_a0.05"]["total_risk"]["mean"] / pa_l["SingleStage_CRC_a0.05"]["total_risk"]["mean"])
+    # Ratios vs Fixed +T derived directly from saved JSON values
+    ft36_vs_casc1_ratio = pa_l["FixedPlusT_0.36"]["mean_dv"]["mean"] / pa_l["Cascade3_CRC_a0.01"]["mean_dv"]["mean"]
+    ft20_vs_casc5_sav_pct = 100.0 * (1.0 - pa_l["Cascade3_CRC_a0.05"]["mean_dv"]["mean"] / pa_l["FixedPlusT_0.20"]["mean_dv"]["mean"])
+    narr_ft20_vs_casc1_sav_pct = 100.0 * (1.0 - pa_n["Cascade3_CRC_a0.01"]["mean_dv"]["mean"] / pa_n["FixedPlusT_0.20"]["mean_dv"]["mean"])
+
+    p5_p1 = p5_df[p5_df["proposer"] == "P1_mlp"].iloc[0]
+    p5_p2 = p5_df[p5_df["proposer"] == "P2_ppo"].iloc[0]
+    p5_p3 = p5_df[p5_df["proposer"] == "P3_poly"].iloc[0]
+    p5_p4 = p5_df[p5_df["proposer"] == "P4_analytic"].iloc[0]
 
     p7_p1 = p7_df[p7_df["proposer"] == "P1_mlp"].iloc[0]
     p7_p2 = p7_df[p7_df["proposer"] == "P2_ppo"].iloc[0]
@@ -114,26 +119,37 @@ def main() -> None:
         "LockFixFiveRisk": f"{100.0 * pa_l['FixedTarget_1e-5']['total_risk']['mean']:.1f}",
         "LockFixEightRisk": f"{100.0 * pa_l['FixedTarget_1e-8']['total_risk']['mean']:.1f}",
         "LockRobOneRisk": f"{100.0 * pa_l['RobustCAM_a0.01_a0.01']['total_risk']['mean']:.1f}",
-        "LockCascFiveRisk": f"{pa_l['Cascade3_CRC_a0.05']['total_risk']['mean']:.4f}",
-        "LockSingFiveRisk": f"{pa_l['SingleStage_CRC_a0.05']['total_risk']['mean']:.4f}",
-        "LockCascFiveDV": f"{pa_l['Cascade3_CRC_a0.05']['mean_dv']['mean']:.4f}",
-        "LockSingFiveDV": f"{pa_l['SingleStage_CRC_a0.05']['mean_dv']['mean']:.4f}",
-        "LockCascFiveDVSavingsPct": f"{dv_savings_lock_a005:.0f}",
-        "LockCascFiveRiskRedPct": f"{risk_red_lock_a005:.0f}",
+        "LockFtTwoRisk": f"{pa_l['FixedPlusT_0.20']['total_risk']['mean']:.4f}",
+        "LockFtThreeSixRisk": f"{pa_l['FixedPlusT_0.36']['total_risk']['mean']:.4f}",
+        "LockFtSixRisk": f"{pa_l['FixedPlusT_0.60']['total_risk']['mean']:.4f}",
+        "LockFtRatioOne": f"{ft36_vs_casc1_ratio:.2f}",
+        "LockFtSavFivePct": f"{ft20_vs_casc5_sav_pct:.0f}",
         "LockCascOneTotalRisk": f"{pa_l['Cascade3_CRC_a0.01']['total_risk']['mean']:.4f}",
         "LockCascOneGatedRisk": f"{pa_l['Cascade3_CRC_a0.01']['gated_risk']['mean']:.4f}",
+        "LockCascOneDV": f"{pa_l['Cascade3_CRC_a0.01']['mean_dv']['mean']:.4f}",
+        "LockCascOneAccAPct": f"{100.0 * pa_l['Cascade3_CRC_a0.01']['accept_A_rate']['mean']:.1f}",
         "LockCascOneEscPct": f"{100.0 * pa_l['Cascade3_CRC_a0.01']['escalate_rate']['mean']:.1f}",
+        "LockCascTwoTotalRisk": f"{pa_l['Cascade3_CRC_a0.02']['total_risk']['mean']:.4f}",
+        "LockCascTwoDV": f"{pa_l['Cascade3_CRC_a0.02']['mean_dv']['mean']:.4f}",
+        "LockCascTwoAccAPct": f"{100.0 * pa_l['Cascade3_CRC_a0.02']['accept_A_rate']['mean']:.1f}",
+        "LockCascFiveRisk": f"{pa_l['Cascade3_CRC_a0.05']['total_risk']['mean']:.4f}",
+        "LockCascFiveDV": f"{pa_l['Cascade3_CRC_a0.05']['mean_dv']['mean']:.4f}",
+        "LockCascFiveAccAPct": f"{100.0 * pa_l['Cascade3_CRC_a0.05']['accept_A_rate']['mean']:.1f}",
+        "LockSingOneRisk": f"{pa_l['SingleStage_CRC_a0.01']['total_risk']['mean']:.4f}",
+        "LockSingOneDV": f"{pa_l['SingleStage_CRC_a0.01']['mean_dv']['mean']:.4f}",
+        "LockSingFiveRisk": f"{pa_l['SingleStage_CRC_a0.05']['total_risk']['mean']:.4f}",
+        "LockSingFiveDV": f"{pa_l['SingleStage_CRC_a0.05']['mean_dv']['mean']:.4f}",
         # Part A narrow_sensitivity
         "NarrCascOneRisk": f"{pa_n['Cascade3_CRC_a0.01']['total_risk']['mean']:.4f}",
-        "NarrSingOneRisk": f"{pa_n['SingleStage_CRC_a0.01']['total_risk']['mean']:.4f}",
         "NarrCascOneDV": f"{pa_n['Cascade3_CRC_a0.01']['mean_dv']['mean']:.4f}",
-        "NarrSingOneDV": f"{pa_n['SingleStage_CRC_a0.01']['mean_dv']['mean']:.4f}",
-        "NarrDVRatioOne": f"{dv_ratio_narr_a001:.2f}",
-        "NarrDVRatioFive": f"{dv_ratio_narr_a005:.2f}",
-        # Part B onboard shift detector
+        "NarrCascOneAccAPct": f"{100.0 * pa_n['Cascade3_CRC_a0.01']['accept_A_rate']['mean']:.1f}",
+        "NarrFtTwoRisk": f"{pa_n['FixedPlusT_0.20']['total_risk']['mean']:.4f}",
+        "NarrFtSavOnePct": f"{narr_ft20_vs_casc1_sav_pct:.0f}",
+        # Part B causal onboard shift detector
         "DetAurocRFour": f"{det_l['R4']['auroc_vs_R0']:.3f}",
         "DetAurocRFive": f"{det_l['R5']['auroc_vs_R0']:.3f}",
         "DetAurocRSix": f"{det_l['R6']['auroc_vs_R0']:.3f}",
+        "DetFlagNineFiveRFive": f"{100.0 * det_l['R5']['flag_rate_95']:.1f}",
         "DetAurocROne": f"{det_l['R1']['auroc_vs_R0']:.3f}",
         "DetAurocRTwo": f"{det_l['R2']['auroc_vs_R0']:.3f}",
         "DetAurocRThree": f"{det_l['R3']['auroc_vs_R0']:.3f}",
@@ -144,28 +160,28 @@ def main() -> None:
         "ShiftRSixAdaptGated": f"{pb_l['R6_Onboard_Shift_Adaptive']['gated_risk']['mean']:.4f}",
         "ShiftRZeroAdaptAcc": f"{100.0 * pb_l['R0_Onboard_Shift_Adaptive']['accept_rate']['mean']:.1f}",
         "ShiftRZeroOracleAcc": f"{100.0 * pb_l['R0_Oracle_Mondrian_CRC']['accept_rate']['mean']:.1f}",
-        # Phase 7 locked_spec latency (x86_64)
+        # Phase 5 & Phase 7 unified Kelvins cascade (x86_64 & ARM64)
+        "PfivePOneAccAPct": f"{100.0 * p5_p1['accept_A_rate']:.1f}",
+        "PfivePTwoAccAPct": f"{100.0 * p5_p2['accept_A_rate']:.1f}",
+        "PfivePThreeAccAPct": f"{100.0 * p5_p3['accept_A_rate']:.1f}",
+        "PfivePFourAccAPct": f"{100.0 * p5_p4['accept_A_rate']:.1f}",
+        "PfivePOneDV": f"{p5_p1['mean_dv_executed']:.4f}",
+        "PfivePTwoDV": f"{p5_p2['mean_dv_executed']:.4f}",
+        "PfivePThreeDV": f"{p5_p3['mean_dv_executed']:.4f}",
         "LatPOneMeanMs": f"{p7_p1['mean_ms']:.2f}",
         "LatPOnePnnMs": f"{p7_p1['p99_ms']:.2f}",
-        "LatPOneAccPct": f"{100.0 * p7_p1['acc_A_rate']:.1f}",
-        "LatPOneMissFiftyPct": f"{100.0 * p7_p1['miss_50ms']:.1f}",
         "LatPTwoMeanMs": f"{p7_p2['mean_ms']:.2f}",
+        "LatPTwoMedMs": f"{p7_p2['p50_ms']:.2f}",
+        "LatPTwoPnnMs": f"{p7_p2['p99_ms']:.2f}",
         "LatPThreeMeanMs": f"{p7_p3['mean_ms']:.2f}",
-        "LatPThreePnnMs": f"{p7_p3['p99_ms']:.2f}",
-        "LatPThreeMissFiftyPct": f"{100.0 * p7_p3['miss_50ms']:.1f}",
         "LatPFourMeanMs": f"{p7_p4['mean_ms']:.2f}",
-        "LatPFourMissFiftyPct": f"{100.0 * p7_p4['miss_50ms']:.1f}",
-        # ARM64 (t2a-standard-2, 2-core aarch64) locked_spec latency
         "ArmPOneMeanMs": f"{arm_p1['mean_ms']:.2f}",
         "ArmPOnePnnMs": f"{arm_p1['p99_ms']:.2f}",
-        "ArmPOneMissFiftyPct": f"{100.0 * arm_p1['miss_50ms']:.1f}",
         "ArmPTwoMeanMs": f"{arm_p2['mean_ms']:.2f}",
+        "ArmPTwoMedMs": f"{arm_p2['p50_ms']:.2f}",
+        "ArmPTwoPnnMs": f"{arm_p2['p99_ms']:.2f}",
         "ArmPThreeMeanMs": f"{arm_p3['mean_ms']:.2f}",
-        "ArmPThreePnnMs": f"{arm_p3['p99_ms']:.2f}",
-        "ArmPThreeMissFiftyPct": f"{100.0 * arm_p3['miss_50ms']:.1f}",
         "ArmPFourMeanMs": f"{arm_p4['mean_ms']:.2f}",
-        "ArmPFourPnnMs": f"{arm_p4['p99_ms']:.2f}",
-        "ArmPFourMissFiftyPct": f"{100.0 * arm_p4['miss_50ms']:.1f}",
     }
 
     lines = ["% Auto-generated by paper/generate_paper_macros.py — DO NOT EDIT MANUALLY."]
@@ -215,38 +231,46 @@ def main() -> None:
     t_val.extend([r"\bottomrule", r"\end{tabular}%", r"}", r"\end{table}"])
     (out_dir / "table_validation.tex").write_text("\n".join(t_val) + "\n", encoding="utf-8")
 
-    # ---------------- 3. Table: Part A Baselines & Matched-Risk Delta-v ----------------
+    # ---------------- 3. Table: Part A Baselines (incl. Fixed +T & ALL alphas) ----------------
     t_a = [
         "% Auto-generated by paper/generate_paper_macros.py",
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Baselines vs.\ single-stage and 3-stage Cascade CRC over 20 calibration seeds ($n_{\mathrm{cal}}=3{,}000$, $n_{\mathrm{test}}=3{,}000$). Mean and 90\% [p05, p95] intervals reported for total executed risk (including escalations) and mean executed $\|\Delta v\|$.}",
+        r"\caption{Baselines (including blind fixed $+T$ along-track burns) vs.\ single-stage and 3-stage Cascade CRC across all $\alpha \in \{0.01, 0.02, 0.05\}$ over 20 calibration seeds ($n_{\mathrm{cal}}=3{,}000$, $n_{\mathrm{test}}=3{,}000$). Mean and 90\% [p05, p95] intervals reported for total executed risk (including escalations) and mean executed $\|\Delta v\|$.}",
         r"\label{tab:parta}",
         r"\resizebox{\textwidth}{!}{%",
-        r"\begin{tabular}{llrrr}",
+        r"\begin{tabular}{llrrrr}",
         r"\toprule",
-        r"Envelope & Method & Total Exec.\ Risk [p05, p95] & Escalate & Mean Exec.\ $\|\Delta v\|$ (m/s) \\",
+        r"Envelope & Method & Total Exec.\ Risk [p05, p95] & Acc.\ A & Escalate & Mean Exec.\ $\|\Delta v\|$ (m/s) \\",
         r"\midrule",
     ]
     a_rows = [
         ("Locked spec", p3_lock["part_a"], [
             ("FixedTarget_1e-5", r"Fixed-target $P_3$ ($10^{-5}$)"),
-            ("FixedTarget_1e-6", r"Fixed-target $P_3$ ($10^{-6}$)"),
-            ("FixedTarget_1e-7", r"Fixed-target $P_3$ ($10^{-7}$)"),
             ("FixedTarget_1e-8", r"Fixed-target $P_3$ ($10^{-8}$)"),
             ("RobustCAM_a0.01_a0.01", r"Robust CAM ($\alpha=0.01$)"),
+            ("FixedPlusT_0.10", r"Fixed $+T$ ($0.10$\,m/s)"),
+            ("FixedPlusT_0.20", r"Fixed $+T$ ($0.20$\,m/s)"),
+            ("FixedPlusT_0.36", r"Fixed $+T$ ($0.36$\,m/s)"),
+            ("FixedPlusT_0.60", r"Fixed $+T$ ($0.60$\,m/s)"),
+            ("FixedPlusT_1.00", r"Fixed $+T$ ($1.00$\,m/s)"),
             ("SingleStage_CRC_a0.01", r"Single-stage CRC ($\alpha=0.01$)"),
-            ("Cascade3_CRC_a0.01", r"Cascade-CRC ($\alpha=0.01$)"),
+            ("SingleStage_CRC_a0.02", r"Single-stage CRC ($\alpha=0.02$)"),
             ("SingleStage_CRC_a0.05", r"Single-stage CRC ($\alpha=0.05$)"),
+            ("Cascade3_CRC_a0.01", r"\textbf{Cascade-CRC ($\alpha=0.01$)}"),
+            ("Cascade3_CRC_a0.02", r"\textbf{Cascade-CRC ($\alpha=0.02$)}"),
             ("Cascade3_CRC_a0.05", r"\textbf{Cascade-CRC ($\alpha=0.05$)}"),
         ]),
         ("Narrow sens.", p3_narr["part_a"], [
             ("FixedTarget_1e-8", r"Fixed-target $P_3$ ($10^{-8}$)"),
             ("RobustCAM_a0.01_a0.01", r"Robust CAM ($\alpha=0.01$)"),
+            ("FixedPlusT_0.10", r"Fixed $+T$ ($0.10$\,m/s)"),
+            ("FixedPlusT_0.20", r"Fixed $+T$ ($0.20$\,m/s)"),
+            ("FixedPlusT_0.36", r"Fixed $+T$ ($0.36$\,m/s)"),
             ("SingleStage_CRC_a0.01", r"Single-stage CRC ($\alpha=0.01$)"),
             ("Cascade3_CRC_a0.01", r"\textbf{Cascade-CRC ($\alpha=0.01$)}"),
-            ("SingleStage_CRC_a0.05", r"Single-stage CRC ($\alpha=0.05$)"),
-            ("Cascade3_CRC_a0.05", r"\textbf{Cascade-CRC ($\alpha=0.05$)}"),
+            ("Cascade3_CRC_a0.02", r"Cascade-CRC ($\alpha=0.02$)"),
+            ("Cascade3_CRC_a0.05", r"Cascade-CRC ($\alpha=0.05$)"),
         ]),
     ]
     for e_idx, (env_lbl, pa_dict, items) in enumerate(a_rows):
@@ -255,18 +279,19 @@ def main() -> None:
         for k, m_lbl in items:
             v = pa_dict[k]
             tr = _fmt_interval(v["total_risk"], 4)
+            acca = f"{100.0 * v['accept_A_rate']['mean']:.1f}\\%"
             esc = f"{100.0 * v['escalate_rate']['mean']:.1f}\\%"
             dv = _fmt_interval(v["mean_dv"], 4)
-            t_a.append(f"{env_lbl} & {m_lbl} & {tr} & {esc} & {dv} \\\\")
+            t_a.append(f"{env_lbl} & {m_lbl} & {tr} & {acca} & {esc} & {dv} \\\\")
     t_a.extend([r"\bottomrule", r"\end{tabular}%", r"}", r"\end{table}"])
     (out_dir / "table_parta.tex").write_text("\n".join(t_a) + "\n", encoding="utf-8")
 
-    # ---------------- 4. Table: Part B Onboard Shift Indicators ----------------
+    # ---------------- 4. Table: Part B Causal Onboard Shift Indicators ----------------
     t_b = [
         "% Auto-generated by paper/generate_paper_macros.py",
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Onboard-observable shift mitigation across regimes $R_0$--$R_6$ under the locked fault envelope ($\alpha=0.02$, 20 calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime). Oracle Mondrian is shown only as an upper-bound reference (unavailable on held-out $R_6$).}",
+        r"\caption{Causal 1-orbit ($[t_0-5{,}400\,\mathrm{s},\,t_0]$) onboard-observable shift mitigation across regimes $R_0$--$R_6$ under the locked fault envelope ($\alpha=0.02$, 20 calibration seeds, $n_{\mathrm{cal}}=2{,}000$, $n_{\mathrm{test}}=2{,}000$/regime). Oracle Mondrian is shown only as an upper-bound reference (unavailable on held-out $R_6$).}",
         r"\label{tab:partb}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{llrrrr}",
@@ -297,20 +322,20 @@ def main() -> None:
     t_b.extend([r"\bottomrule", r"\end{tabular}%", r"}", r"\end{table}"])
     (out_dir / "table_partb.tex").write_text("\n".join(t_b) + "\n", encoding="utf-8")
 
-    # ---------------- 5. Table: Phase 5 & Phase 7 Unified Cascade (locked_spec) ----------------
+    # ---------------- 5. Table: Phase 5 & Phase 7 Unified Kelvins Cascade ----------------
     t_p57 = [
         "% Auto-generated by paper/generate_paper_macros.py",
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Unified-cascade evaluation ($R_0$, locked fault envelope) and end-to-end wall-clock runtime latency on $x86\_64$ ($n=150$) and 2-core ARM64 (\texttt{t2a-standard-2}, $n=200$), loading calibrated thresholds from \texttt{calibrated\_lambdas\_locked\_spec.json}. All ARM64 runs had 0.0\% deadline misses at 100\,ms.}",
+        r"\caption{Unified Kelvins-anchored cascade evaluation ($R_0$, locked fault envelope, $n_{\mathrm{cal}}=1{,}500$, $n_{\mathrm{test}}=1{,}500$, $\alpha=0.02$) and end-to-end wall-clock runtime latency on $x86\_64$ ($n=200$) and 2-core ARM64 (\texttt{t2a-standard-2}, $n=200$), loading calibrated thresholds from \texttt{calibrated\_\allowbreak lambdas\_\allowbreak locked\_\allowbreak spec.json}.}",
         r"\label{tab:phase57}",
         r"\resizebox{\textwidth}{!}{%",
-        r"\begin{tabular}{lrrrrrrrrrr}",
+        r"\begin{tabular}{lrrrrrrrrrrr}",
         r"\toprule",
-        r" & & & & & \multicolumn{3}{c}{$x86\_64$ ($n=150$)} & \multicolumn{3}{c}{ARM64 ($n=200$)} \\",
-        r"\cmidrule(lr){6-8}\cmidrule(lr){9-11}",
-        r"Proposer & $\hat{\lambda}_A$ & Gated & Total & $\|\Delta v\|$ & Mean & p99 & Miss@50 & Mean & p99 & Miss@50 \\",
-        r" & & Risk & Risk & (m/s) & (ms) & (ms) & ms & (ms) & (ms) & ms \\",
+        r" & & & & & & \multicolumn{3}{c}{$x86\_64$ ($n=200$)} & \multicolumn{3}{c}{ARM64 ($n=200$)} \\",
+        r"\cmidrule(lr){7-9}\cmidrule(lr){10-12}",
+        r"Proposer & $\hat{\lambda}_A$ & Acc.\ A & Gated & Total & $\|\Delta v\|$ & Mean & p99 & Miss@50 & Mean & p99 & Miss@50 \\",
+        r" & & Rate & Risk & Risk & (m/s) & (ms) & (ms) & ms & (ms) & (ms) & ms \\",
         r"\midrule",
     ]
     p_labels = {
@@ -326,7 +351,8 @@ def main() -> None:
         ra = arm_df[arm_df["proposer"] == pname].iloc[0]
         lam_s = _fmt_num(float(r7["lam_A"]), 2)
         t_p57.append(
-            f"{p_labels[pname]} & {lam_s} & {r5['gated_joint_risk']:.4f} & {r5['total_executed_risk']:.4f} & "
+            f"{p_labels[pname]} & {lam_s} & {100.0*r5['accept_A_rate']:.1f}\\% & "
+            f"{r5['gated_joint_risk']:.4f} & {r5['total_executed_risk']:.4f} & "
             f"{r5['mean_dv_executed']:.4f} & {r7['mean_ms']:.2f} & {r7['p99_ms']:.2f} & {100.0*r7['miss_50ms']:.1f}\\% & "
             f"{ra['mean_ms']:.2f} & {ra['p99_ms']:.2f} & {100.0*ra['miss_50ms']:.1f}\\% \\\\"
         )

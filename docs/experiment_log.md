@@ -155,3 +155,17 @@ Following an independent 6-point technical audit, we identified four genuine def
    - Retrain `P1_mlp` on fault-aware 3D minimum-norm targets (`R15` under `cov_scale=1.5`, `dv_shrink=0.85`) using only `SEED_BLOCKS["train"]`.
 3. **Table 2 & baseline fairness:** Add Fixed `+T` burns (`0.10, 0.20, 0.36, 0.60, 1.00 m/s`) as mandatory baselines in `run_phase3_science.py` and report ALL three $\alpha \in \{0.01, 0.02, 0.05\}$ in Table 2 and Figure 2.
 4. **Table 4 distribution alignment & branch transparency:** Run Phase 5 (`run_phase5_cascade.py`) and Phase 7 (`run_phase7_latency.py`) on the exact same Kelvins scenario generator (not legacy `data/dataset_R0.parquet`) and report exact Stage A acceptance rates alongside risk and latency.
+
+### Post-Audit v2 Full-Scale Results (`c2d-highcpu-16` + `t2a-standard-2`, both VMs deleted)
+- **Phase 3 Part A (`locked_spec`, 6,000 pool, 20 seeds):**
+  - `FixedPlusT_0.36`: total risk `0.0123 [0.0103, 0.0140]`, `dv = 0.3600 m/s`
+  - `Cascade3_CRC_a0.01`: total risk `0.0118 [0.0080, 0.0138]`, `dv = 0.1673 m/s` (**2.15× less fuel** than Fixed `+T` `0.36 m/s` at lower risk), `acc_A = 21.6%`
+  - `Cascade3_CRC_a0.02`: total risk `0.0153 [0.0106, 0.0191]`, `dv = 0.1553 m/s`, `acc_A = 40.7%`
+  - `Cascade3_CRC_a0.05`: total risk `0.0264 [0.0216, 0.0327]`, `dv = 0.1174 m/s` (**41% less fuel** than Fixed `+T` `0.20 m/s` at lower risk `0.0264` vs `0.0370`), `acc_A = 89.7%`
+- **Phase 3 Part A (`narrow_sensitivity`, $p_{\mathrm{miss}}=0.001$, 20 seeds):**
+  - `Cascade3_CRC_a0.01`: total risk `0.0050`, `dv = 0.1134 m/s`, `acc_A = 99.4%` (**43% less fuel** and 2.4× lower risk than Fixed `+T` `0.20 m/s`).
+- **Phase 3 Part B (Causal 1-orbit lookback `[t0 - 5400s, t0]`, 4,000/regime, 20 seeds):**
+  - AUROC: `R4 = 0.975`, `R5 = 0.976` (`94.0%` flagged at 95% threshold), `R6 = 0.976`; subtle shifts `R1–R3 = 0.504–0.536`.
+- **Phase 5 & Phase 7 Unified Kelvins Cascade (`n_cal=1500, n_test=1500`; latency `n=200` on $x86\_64$ and ARM64):**
+  - All 4 proposers calibrate to finite $\hat{\lambda}_A$ (`P1=17.97`, `P2=7.95`, `P3=16.69`, `P4=16.77`) with active Stage A acceptance (`36.1%`, `67.8%`, `39.3%`, `42.5%`).
+  - `P2_ppo` achieves lowest latency (`16.16 ms` mean / `3.39 ms` median $x86\_64$; `29.45 ms` mean / `5.97 ms` median ARM64); `P1_mlp` & `P3_poly` achieve lower $\Delta v$ (`0.1623` & `0.1545 m/s`).
