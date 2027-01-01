@@ -139,6 +139,10 @@ def main() -> None:
         "LockSingOneDV": f"{pa_l['SingleStage_CRC_a0.01']['mean_dv']['mean']:.4f}",
         "LockSingFiveRisk": f"{pa_l['SingleStage_CRC_a0.05']['total_risk']['mean']:.4f}",
         "LockSingFiveDV": f"{pa_l['SingleStage_CRC_a0.05']['mean_dv']['mean']:.4f}",
+        "LockNoGatePOneRisk": f"{pa_l['FaultAware_P1_NoGate']['total_risk']['mean']:.4f}",
+        "LockNoGatePOneDV": f"{pa_l['FaultAware_P1_NoGate']['mean_dv']['mean']:.4f}",
+        "LockNoGateRefRisk": f"{pa_l['FaultAware_Refiner_NoGate']['total_risk']['mean']:.4f}",
+        "LockNoGateRefDV": f"{pa_l['FaultAware_Refiner_NoGate']['mean_dv']['mean']:.4f}",
         # Part A narrow_sensitivity
         "NarrCascOneRisk": f"{pa_n['Cascade3_CRC_a0.01']['total_risk']['mean']:.4f}",
         "NarrCascOneDV": f"{pa_n['Cascade3_CRC_a0.01']['mean_dv']['mean']:.4f}",
@@ -156,9 +160,12 @@ def main() -> None:
         "ShiftRFiveUnadjGated": f"{pb_l['R5_Unadjusted_R0_CRC']['gated_risk']['mean']:.4f}",
         "ShiftRFiveCDMGated": f"{pb_l['R5_Weighted_CDM_Only']['gated_risk']['mean']:.4f}",
         "ShiftRFiveAdaptGated": f"{pb_l['R5_Onboard_Shift_Adaptive']['gated_risk']['mean']:.4f}",
+        "ShiftRFiveAdaptNineFiveGated": f"{pb_l['R5_Onboard_Shift_Adaptive_95']['gated_risk']['mean']:.4f}",
         "ShiftRSixUnadjGated": f"{pb_l['R6_Unadjusted_R0_CRC']['gated_risk']['mean']:.4f}",
         "ShiftRSixAdaptGated": f"{pb_l['R6_Onboard_Shift_Adaptive']['gated_risk']['mean']:.4f}",
+        "ShiftRSixAdaptNineFiveGated": f"{pb_l['R6_Onboard_Shift_Adaptive_95']['gated_risk']['mean']:.4f}",
         "ShiftRZeroAdaptAcc": f"{100.0 * pb_l['R0_Onboard_Shift_Adaptive']['accept_rate']['mean']:.1f}",
+        "ShiftRZeroAdaptNineFiveAcc": f"{100.0 * pb_l['R0_Onboard_Shift_Adaptive_95']['accept_rate']['mean']:.1f}",
         "ShiftRZeroOracleAcc": f"{100.0 * pb_l['R0_Oracle_Mondrian_CRC']['accept_rate']['mean']:.1f}",
         # Phase 5 & Phase 7 unified Kelvins cascade (x86_64 & ARM64)
         "PfivePOneAccAPct": f"{100.0 * p5_p1['accept_A_rate']:.1f}",
@@ -249,6 +256,8 @@ def main() -> None:
             ("FixedTarget_1e-5", r"Fixed-target $P_3$ ($10^{-5}$)"),
             ("FixedTarget_1e-8", r"Fixed-target $P_3$ ($10^{-8}$)"),
             ("RobustCAM_a0.01_a0.01", r"Robust CAM ($\alpha=0.01$)"),
+            ("FaultAware_P1_NoGate", r"Fault-aware $P_1$ (no $G_2$ gate)"),
+            ("FaultAware_Refiner_NoGate", r"Fault-aware Refiner (no $G_2$ gate)"),
             ("FixedPlusT_0.10", r"Fixed $+T$ ($0.10$\,m/s)"),
             ("FixedPlusT_0.20", r"Fixed $+T$ ($0.20$\,m/s)"),
             ("FixedPlusT_0.36", r"Fixed $+T$ ($0.36$\,m/s)"),
@@ -264,6 +273,7 @@ def main() -> None:
         ("Narrow sens.", p3_narr["part_a"], [
             ("FixedTarget_1e-8", r"Fixed-target $P_3$ ($10^{-8}$)"),
             ("RobustCAM_a0.01_a0.01", r"Robust CAM ($\alpha=0.01$)"),
+            ("FaultAware_P1_NoGate", r"Fault-aware $P_1$ (no $G_2$ gate)"),
             ("FixedPlusT_0.10", r"Fixed $+T$ ($0.10$\,m/s)"),
             ("FixedPlusT_0.20", r"Fixed $+T$ ($0.20$\,m/s)"),
             ("FixedPlusT_0.36", r"Fixed $+T$ ($0.36$\,m/s)"),
@@ -308,7 +318,8 @@ def main() -> None:
             ("Unadjusted_R0_CRC", r"Unadjusted $R_0$-CRC"),
             ("Weighted_CDM_Only", r"Weighted CRC (CDM only)"),
             ("Weighted_Onboard_OD", r"Weighted CRC (CDM + OD)"),
-            ("Onboard_Shift_Adaptive", r"\textbf{Onboard Shift-Adaptive}"),
+            ("Onboard_Shift_Adaptive", r"Onboard Shift-Adaptive (99\%)"),
+            ("Onboard_Shift_Adaptive_95", r"\textbf{Onboard Shift-Adaptive (95\%)}"),
         ]
         if reg != "R6":
             m_list.append(("Oracle_Mondrian_CRC", r"Oracle Mondrian (ref.)"))

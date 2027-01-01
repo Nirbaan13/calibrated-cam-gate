@@ -17,6 +17,7 @@ from pathlib import Path
 import shutil
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib.patches import FancyBboxPatch
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -43,6 +44,98 @@ def _save_both(fig: plt.Figure, filename: str) -> Path:
     shutil.copy2(out, PAPER_FIG_DIR / filename)
     plt.close(fig)
     return out
+
+
+def make_fig0_rta_architecture() -> Path:
+    """Publication-grade block diagram of the 3-stage RTA cascade & causal 1-orbit shift monitor."""
+    fig, ax = plt.subplots(figsize=(12.2, 5.2))
+    ax.set_xlim(0.0, 12.2)
+    ax.set_ylim(0.0, 5.2)
+    ax.axis("off")
+
+    def box(x, y, w, h, title, sub="", fc="#f8f9fa", ec="#2c3e50", lw=1.3, title_c="#1a252f", fs=8.8):
+        p = FancyBboxPatch(
+            (x, y), w, h, boxstyle="round,pad=0.06,rounding_size=0.10",
+            facecolor=fc, edgecolor=ec, linewidth=lw, zorder=3,
+        )
+        ax.add_patch(p)
+        if sub:
+            ax.text(x + w / 2, y + h * 0.64, title, ha="center", va="center",
+                    fontsize=fs, fontweight="bold", color=title_c, zorder=4)
+            ax.text(x + w / 2, y + h * 0.29, sub, ha="center", va="center",
+                    fontsize=7.6, color="#34495e", zorder=4)
+        else:
+            ax.text(x + w / 2, y + h / 2, title, ha="center", va="center",
+                    fontsize=fs, fontweight="bold", color=title_c, zorder=4)
+
+    def arrow(x1, y1, x2, y2, lbl="", lx=None, ly=None, c="#2c3e50", ls="-", lw=1.3):
+        ax.annotate(
+            "", xy=(x2, y2), xytext=(x1, y1),
+            arrowprops=dict(arrowstyle="-|>", color=c, lw=lw, linestyle=ls, mutation_scale=11),
+            zorder=5,
+        )
+        if lbl:
+            tx = (x1 + x2) / 2 if lx is None else lx
+            ty = (y1 + y2) / 2 + 0.14 if ly is None else ly
+            ax.text(
+                tx, ty, lbl, ha="center", va="center", fontsize=7.3, color=c, fontweight="bold",
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.8, alpha=0.92), zorder=6,
+            )
+
+    # Title banner
+    ax.text(6.1, 4.98, "Unified Proposer-Agnostic Runtime Assurance (RTA) Cascade & Causal Shift Monitor",
+            ha="center", va="center", fontsize=11.5, fontweight="bold", color="#1a252f")
+
+    # Left Inputs
+    box(0.2, 2.30, 1.85, 1.05, "Conjunction Input", "CDM + State at $t_0$\n(Kelvins cov., $t_{\\mathrm{TCA}}$)", fc="#eef5fc", ec="#1f77b4")
+    box(0.2, 3.70, 1.85, 0.90, "Prior-Orbit GNSS", "Causal $[t_0-5400\\,\\mathrm{s}, t_0]$\n(5 m GNSS noise)", fc="#f4ecf7", ec="#7d3c98")
+
+    # Top Causal Shift Monitor
+    box(2.55, 3.70, 2.75, 0.90, "Causal 1-Orbit OD Residual", "Onboard $J_2$ vs. GNSS at $t_0$\n(RTN, $\\|\\Delta r\\|$, $\\Delta\\varepsilon$, alt)", fc="#f4ecf7", ec="#7d3c98")
+    box(5.85, 3.70, 2.70, 0.90, "Mahalanobis Shift Detector", "Fit on nominal $R_0$ only\n(Zero oracle regime labels)", fc="#f4ecf7", ec="#7d3c98")
+
+    arrow(2.05, 4.15, 2.55, 4.15, c="#7d3c98")
+    arrow(5.30, 4.15, 5.85, 4.15, c="#7d3c98")
+
+    # Main 3-stage cascade row (y=2.30)
+    box(2.55, 2.30, 2.00, 1.05, "Stage A: Proposer", "$P_1$ MLP / $P_2$ PPO\n$P_3$ Poly / $P_4$ Analytic", fc="#eafaf1", ec="#1e8449")
+    box(4.95, 2.30, 2.05, 1.05, "Stage B: Refiner", "Fault-aware 3D min-norm\n(iter $\\leq 6$, $1.5\\times$ cov.)", fc="#fef9e7", ec="#b7950b")
+    box(7.40, 2.30, 2.05, 1.05, "Stage F: Fallback", "$\\lambda$-independent tangential\n(target $-22$, $1.5\\times$ cov.)", fc="#fef5e7", ec="#d35400")
+    box(9.85, 2.30, 2.15, 1.05, "Stage E: Escalate", "Fault-aware safe burn\n+ ground flag (counted!)", fc="#fdedec", ec="#c0392b")
+
+    # Independent G0/G1/G2 gate badges under Stages A, B, F
+    box(2.55, 1.25, 2.00, 0.72, "$G_0$ + $G_1$ + $G_2(\\hat{\\lambda}_A)$", "$\\hat{p}_A + \\hat{\\lambda}_A \\leq -4$", fc="#e8f8f5", ec="#148f77", fs=8.3)
+    box(4.95, 1.25, 2.05, 0.72, "$G_0$ + $G_1$ + $G_2(\\hat{\\lambda}_B)$", "$\\hat{p}_B + \\hat{\\lambda}_B \\leq -4$", fc="#fcf3cf", ec="#b7950b", fs=8.3)
+    box(7.40, 1.25, 2.05, 0.72, "$G_0$ + $G_1$ + $G_2(\\hat{\\lambda}_F)$", "$\\hat{p}_F + \\hat{\\lambda}_F \\leq -4$", fc="#fdebd0", ec="#d35400", fs=8.3)
+
+    # Arrows: Input -> Stage A -> Gate A -> Stage B -> Gate B -> Stage F -> Gate F -> Stage E
+    arrow(2.05, 2.82, 2.55, 2.82)
+    arrow(3.55, 2.30, 3.55, 1.97)
+    arrow(4.55, 1.61, 4.95, 2.65, lbl="Reject", lx=4.75, ly=2.12, c="#c0392b")
+    arrow(5.97, 2.30, 5.97, 1.97)
+    arrow(7.00, 1.61, 7.40, 2.65, lbl="Reject", lx=7.20, ly=2.12, c="#c0392b")
+    arrow(8.42, 2.30, 8.42, 1.97)
+    arrow(9.45, 1.61, 9.85, 2.65, lbl="Reject", lx=9.65, ly=2.12, c="#c0392b")
+
+    # Shift detector alarm -> Escalate
+    arrow(8.55, 4.15, 10.92, 4.15, lbl="Shift Alarm (Storm $R_4$–$R_6$)", lx=9.85, ly=4.38, c="#7d3c98", ls="--")
+    arrow(10.92, 4.15, 10.92, 3.35, c="#7d3c98", ls="--")
+
+    # Execute outputs at bottom
+    box(9.85, 0.22, 2.15, 0.72, "Executed Burn $\\Delta v$", "Total Risk & $\\|\\Delta v\\|$ count\nALL stages incl. Stage E", fc="#ebedef", ec="#2c3e50", fs=8.4)
+    arrow(3.55, 1.25, 3.55, 0.58, lbl="Pass", lx=3.26, ly=0.92, c="#1e8449")
+    arrow(5.97, 1.25, 5.97, 0.58, lbl="Pass", lx=5.68, ly=0.92, c="#1e8449")
+    arrow(8.42, 1.25, 8.42, 0.58, lbl="Pass", lx=8.13, ly=0.92, c="#1e8449")
+    ax.plot([3.55, 9.85], [0.58, 0.58], color="#1e8449", lw=1.4, zorder=4)
+    arrow(9.40, 0.58, 9.85, 0.58, c="#1e8449")
+    arrow(10.92, 2.30, 10.92, 0.94, lbl="Always", lx=11.35, ly=1.62, c="#c0392b")
+
+    # Offline calibration box at bottom-left
+    box(0.2, 0.22, 2.65, 0.78, "Offline Conformal Calibration", "CRC on disjoint cal. split\n$\\rightarrow (\\hat{\\lambda}_A, \\hat{\\lambda}_B, \\hat{\\lambda}_F)$", fc="#e8eef5", ec="#34495e", fs=8.2)
+    arrow(2.70, 1.00, 2.70, 1.25, c="#34495e", ls=":")
+
+    fig.tight_layout()
+    return _save_both(fig, "fig0_rta_architecture.png")
 
 
 def make_fig1_validation_orekit_mc() -> Path:
@@ -192,12 +285,13 @@ def make_fig3_onboard_shift_mitigation() -> Path:
     regs_g = ["R0", "R2", "R5", "R6"]
     methods = [
         ("Unadjusted_R0_CRC", "Unadjusted $R_0$-CRC", "#d62728"),
-        ("Weighted_CDM_Only", "Weighted CRC (CDM only)", "#ff7f0e"),
-        ("Onboard_Shift_Adaptive", "Onboard Shift-Adaptive", "#2ca02c"),
+        ("Weighted_CDM_Only", "Weighted (CDM only)", "#ff7f0e"),
+        ("Onboard_Shift_Adaptive", "Shift-Adaptive (99%)", "#74c476"),
+        ("Onboard_Shift_Adaptive_95", "Shift-Adaptive (95%)", "#1e8449"),
         ("Oracle_Mondrian_CRC", "Oracle Mondrian (ref.)", "#1f77b4"),
     ]
     x = np.arange(len(regs_g))
-    w = 0.19
+    w = 0.16
     for idx, (mk, lbl, c) in enumerate(methods):
         means, lo_err, hi_err = [], [], []
         for reg in regs_g:
@@ -210,8 +304,8 @@ def make_fig3_onboard_shift_mitigation() -> Path:
             else:
                 means.append(np.nan); lo_err.append(0.0); hi_err.append(0.0)
         ax2.bar(
-            x + (idx - 1.5) * w, means, width=w, color=c, alpha=0.88, label=lbl,
-            yerr=[lo_err, hi_err], capsize=2.5, error_kw={"lw": 0.9},
+            x + (idx - 2.0) * w, means, width=w, color=c, alpha=0.90, label=lbl,
+            yerr=[lo_err, hi_err], capsize=2.2, error_kw={"lw": 0.85},
         )
     ax2.axhline(0.02, color="k", ls="--", lw=1.2, label=r"Target $\alpha = 0.02$")
     ax2.axvspan(2.5, 3.5, color="#9467bd", alpha=0.10)
@@ -263,6 +357,7 @@ def main() -> None:
     for old in PAPER_FIG_DIR.glob("*.png"):
         old.unlink()
     outs = [
+        make_fig0_rta_architecture(),
         make_fig1_validation_orekit_mc(),
         make_fig2_matched_risk_dv(),
         make_fig3_onboard_shift_mitigation(),

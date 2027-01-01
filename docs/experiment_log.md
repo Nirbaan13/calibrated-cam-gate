@@ -176,3 +176,13 @@ Without altering the locked fault envelope, regimes, $\alpha$, or splits, we add
 1. **Uncalibrated fault-aware ablation in Phase 3 Part A (`experiments/run_phase3_science.py`):** Add `FaultAware_P1_NoGate` (Stage A `P1_mlp` executed directly without conformal gate $G_2$) and `FaultAware_Refiner_NoGate` (Stage B fault-aware 3D refiner without $G_2$) to isolate the exact risk-control contribution of conformal gating $G_2$ on top of fault-aware sizing.
 2. **95% nominal alarm threshold in Phase 3 Part B (`experiments/run_phase3_science.py`):** Add `Onboard_Shift_Adaptive_95` (95% Mahalanobis threshold, flagging ~94% of storms at ~5% nominal false-alarm rate) alongside `Onboard_Shift_Adaptive` (99% threshold) to evaluate the nominal-acceptance vs. storm-risk-restoration tradeoff directly.
 3. **System architecture block diagram (`fig0_rta_architecture.png`):** Add a clean visual schematic of the 3-stage RTA cascade and causal 1-orbit GNSS-vs-$J_2$ shift monitor in Section 3 of `paper/main.tex`.
+
+### Bucket 2 Reviewer-Preemption Results (`cam-gate-b2` deleted, `Listed 0 items`)
+- **Uncalibrated fault-aware ablations (`locked_spec`, 20 seeds):**
+  - `FaultAware_P1_NoGate`: total risk `0.0322 [0.0296, 0.0360]`, `dv = 0.1133 m/s` (violates $\alpha=0.01$ and $\alpha=0.02$; adding $G_2$ cuts risk to `0.0118` and `0.0153`).
+  - `FaultAware_Refiner_NoGate`: total risk `0.0181 [0.0153, 0.0204]`, `dv = 0.1356 m/s` (still violates $\alpha=0.01$).
+- **Causal 95% vs. 99% shift-alarm threshold (`locked_spec`, $\alpha=0.02$, 20 seeds):**
+  - `R0`: `Onboard_Shift_Adaptive_95` achieves `72.7%` acceptance (vs. `76.6%` Oracle Mondrian) and `0.0188` gated risk.
+  - `R5` (storm): gated risk drops from `0.0588` (unadjusted) and `0.0330` (99%) to **`0.0042 [0.0025, 0.0056]`** (total risk `0.0449`, lower than Oracle Mondrian `0.0464`).
+  - `R6*` (held-out diurnal bulge): gated risk drops from `0.0586` (unadjusted) and `0.0318` (99%) to **`0.0028 [0.0015, 0.0040]`**.
+- **Architecture diagram:** Added `fig0_rta_architecture.png` in Section 3 of `paper/main.tex` and recompiled `paper/main.pdf`.
