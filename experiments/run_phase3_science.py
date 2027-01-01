@@ -237,6 +237,21 @@ def run_phase3(
                 "mean_dv_executed": float(te[f"dv_rob_{tag}"].mean()),
             })
 
+        # Uncalibrated fault-aware ablations (no G2 conformal gate)
+        for m_lbl, u_col, dv_col in (
+            ("FaultAware_P1_NoGate", "u_A", "dv_A"),
+            ("FaultAware_Refiner_NoGate", "u_B", "dv_B"),
+        ):
+            base_seed_rows.append({
+                "envelope": envelope.name, "cal_seed": s_idx, "alpha": np.nan,
+                "method": m_lbl,
+                "gated_joint_risk": float(te[u_col].mean()),
+                "total_executed_risk": float(te[u_col].mean()),
+                "accept_A_rate": 1.0,
+                "escalate_rate": 0.0,
+                "mean_dv_executed": float(te[dv_col].mean()),
+            })
+
         # Single-stage CRC vs 3-Stage Cascade CRC at alpha in {0.01, 0.02, 0.05}
         for alpha in (0.01, 0.02, 0.05):
             # Single-stage CRC: P1_mlp -> G2(lam) -> escalate (dv_E, u_E)
@@ -362,8 +377,9 @@ def run_phase3(
             w_onb = _estimate_density_ratios(XZ_r0_cal, XZ_te)
             lam_w_onb = weighted_crc_lambda(phat_r0_cal, u_r0_cal, weights=w_onb, alpha=alpha_shift, lams=lams)
 
-            # 4. Onboard Shift-Adaptive Gate (no oracle regime label: if onboard detector flags shift, escalate/abstain)
-            flagged = det.detect_shift(Z_te, level="99")
+            # 4. Onboard Shift-Adaptive Gate (99% and 95% nominal alarm thresholds; zero oracle labels)
+            flagged_99 = det.detect_shift(Z_te, level="99")
+            flagged_95 = det.detect_shift(Z_te, level="95")
 
             # 5. Oracle Mondrian CRC (reference only, except R6 which is held-out)
             lam_mon = (
@@ -376,7 +392,8 @@ def run_phase3(
                 ("Unadjusted_R0_CRC", np.isfinite(phat_te) & ((phat_te + lam_r0) <= -4.0)),
                 ("Weighted_CDM_Only", np.isfinite(phat_te) & ((phat_te + lam_w_cdm) <= -4.0)),
                 ("Weighted_Onboard_OD", np.isfinite(phat_te) & ((phat_te + lam_w_onb) <= -4.0)),
-                ("Onboard_Shift_Adaptive", (~flagged) & np.isfinite(phat_te) & ((phat_te + lam_r0) <= -4.0)),
+                ("Onboard_Shift_Adaptive", (~flagged_99) & np.isfinite(phat_te) & ((phat_te + lam_r0) <= -4.0)),
+                ("Onboard_Shift_Adaptive_95", (~flagged_95) & np.isfinite(phat_te) & ((phat_te + lam_r0) <= -4.0)),
             ]
             if not np.isnan(lam_mon):
                 methods.append(("Oracle_Mondrian_CRC", np.isfinite(phat_te) & ((phat_te + lam_mon) <= -4.0)))

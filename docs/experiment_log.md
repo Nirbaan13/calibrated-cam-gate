@@ -169,3 +169,10 @@ Following an independent 6-point technical audit, we identified four genuine def
 - **Phase 5 & Phase 7 Unified Kelvins Cascade (`n_cal=1500, n_test=1500`; latency `n=200` on $x86\_64$ and ARM64):**
   - All 4 proposers calibrate to finite $\hat{\lambda}_A$ (`P1=17.97`, `P2=7.95`, `P3=16.69`, `P4=16.77`) with active Stage A acceptance (`36.1%`, `67.8%`, `39.3%`, `42.5%`).
   - `P2_ppo` achieves lowest latency (`16.16 ms` mean / `3.39 ms` median $x86\_64$; `29.45 ms` mean / `5.97 ms` median ARM64); `P1_mlp` & `P3_poly` achieve lower $\Delta v$ (`0.1623` & `0.1545 m/s`).
+
+## 2027-01-01 — Reviewer-Preemption Ablations (Bucket 2, Pre-Run Log)
+
+Without altering the locked fault envelope, regimes, $\alpha$, or splits, we add three reviewer-preemption items:
+1. **Uncalibrated fault-aware ablation in Phase 3 Part A (`experiments/run_phase3_science.py`):** Add `FaultAware_P1_NoGate` (Stage A `P1_mlp` executed directly without conformal gate $G_2$) and `FaultAware_Refiner_NoGate` (Stage B fault-aware 3D refiner without $G_2$) to isolate the exact risk-control contribution of conformal gating $G_2$ on top of fault-aware sizing.
+2. **95% nominal alarm threshold in Phase 3 Part B (`experiments/run_phase3_science.py`):** Add `Onboard_Shift_Adaptive_95` (95% Mahalanobis threshold, flagging ~94% of storms at ~5% nominal false-alarm rate) alongside `Onboard_Shift_Adaptive` (99% threshold) to evaluate the nominal-acceptance vs. storm-risk-restoration tradeoff directly.
+3. **System architecture block diagram (`fig0_rta_architecture.png`):** Add a clean visual schematic of the 3-stage RTA cascade and causal 1-orbit GNSS-vs-$J_2$ shift monitor in Section 3 of `paper/main.tex`.
